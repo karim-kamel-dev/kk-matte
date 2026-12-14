@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'dev.karim.kkmatte'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'dev.karim.kkmatte'
+        minSdk 26
+        targetSdk 34
+        versionCode 4
+        versionName '1.3.0'
+    }
+
+    // The key lives in Actions Secrets, never in the repo. With no key present the build still
+    // runs and signs with the debug key, so a test APK can be made before a real key exists.
+    signingConfigs {
+        release {
+            if (System.getenv('KEYSTORE_PATH')) {
+                storeFile file(System.getenv('KEYSTORE_PATH'))
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+app/_entry.js
+app/_bundle.mjs
+android/app/src/main/assets/www/
+android/.gradle/
+android/app/build/
