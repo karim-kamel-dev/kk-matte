@@ -19,6 +19,7 @@ const el = {
   editBody: $('#editBody'), editEmpty: $('#editEmpty'), resultEmpty: $('#resultEmpty'),
   scrub: $('#scrub'), scrubT: $('#scrubT'), scubRow: $('#scubRow'),
   modelSeg: $('#modelSeg'), modelNote: $('#modelNote'),
+  resume: $('#resume'), pauseNote: $('#pauseNote'),
   src: $('#src'),
 };
 
@@ -39,10 +40,20 @@ function updateRunButton() {
   // لو فيه ملف بس لسه مجهزش، الزرار بيقول هو مستني إيه بدل ما يسكت
   const failed = !!S.loadFailed;
   const waiting = !failed && !!S.file && (!S.ready || S.loading);
+  const paused = !!S.paused;
   if (el.runLabel) {
-    el.runLabel.textContent = failed ? T('btn.failed') : waiting ? T('btn.wait') : T(S.hasRendered ? 'btn.rerun' : 'btn.run');
+    el.runLabel.textContent = failed ? T('btn.failed')
+      : waiting ? T('btn.wait')
+        : paused ? T('btn.restart')
+          : T(S.hasRendered ? 'btn.rerun' : 'btn.run');
   }
-  if (el.run) el.run.disabled = failed || !S.ready || S.loading || S.running;
+  if (el.run) {
+    el.run.disabled = failed || !S.ready || S.loading || S.running;
+    // وقت الوقف الزرار الأساسي هو «كمّل»، والرندر من الأول بيبقى زر عادي جانبه
+    el.run.classList.toggle('primary', !paused);
+    el.run.classList.toggle('ghost', paused);
+  }
+  if (el.resume) el.resume.disabled = S.running || !S.ready;
 }
 // ---------- معاينة بالسكرول: فريم واحد بالموديل قبل الرندر ----------
 let scrubTimer = 0, previewBusy = false;
@@ -162,6 +173,7 @@ function applyModelKind(k, quiet) {
     log(T('log.model', { m: T(k === 'objects' ? 'model.objects' : 'model.people') }));
     stat(T(k === 'objects' ? 'model.statObjects' : 'model.statPeople'));
   }
+  if (JOB) discardJob();
   if (S.session && S.sessionKind !== k) releaseSession();
   updateRunButton();
 }
@@ -222,6 +234,22 @@ async function runModel(srcT, rec) {
 }
 const zero = () => new ort.Tensor('float32', new Float32Array(1), [1, 1, 1, 1]);
 const newRec = () => ({ r1i: zero(), r2i: zero(), r3i: zero(), r4i: zero() });
+
+// سطر تشخيص واحد: بيقول اللي الجهاز بيديه فعلاً، مش اللي إحنا طالبينه
+const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+function ortDiag() {
+  let simd = false;
+  try { simd = WebAssembly.validate(SIMD_PROBE); } catch (e) { }
+  const sab = (typeof SharedArrayBuffer !== 'undefined');
+  const cores = navigator.hardwareConcurrency || 0;
+  const ver = (ort.env && ort.env.versions && (ort.env.versions.web || ort.env.versions.common)) || '?';
+  log(T('log.diag', {
+    simd: simd ? T('diag.yes') : T('diag.no'),
+    sab: sab ? T('diag.yes') : T('diag.no'),
+    cores, th: ort.env.wasm.numThreads, ver,
+    w: S.modelW, h: S.modelH, r: S.ratio.toFixed(3),
+  }));
+}
 
 // ---------- قراءة الفيديو (الطريق الاحتياطي) ----------
 function seek(video, t) {
@@ -550,108 +578,163 @@ async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress, audioBuf)
 }
 
 // ---------- الرندر ----------
-async function render() {
-  // رد فعل ظاهر على أي دوسة، حتى لو حاجة بعد كده فشلت
-  if (S.running) { stat(T('stat.busy')); return; }
-  if (!S.file) { stat(T('stat.nofile')); return; }
-  stat(T('stat.starting'));
+// ---------- الرندر: بيوقف ويكمّل من نفس الفريم ----------
+// كل حالة الرندر في JOB: المصدر مفتوح، المشفّرات شغالة، والملفات اللي اتعملت لحد دلوقتي.
+// الوقف بيسيب كل ده زي ما هو، والاستكمال بيكمّل من JOB.next على نفس الملفات، فالتوقيتات
+// بتفضل متصلة، والصوت بيتحط مرة واحدة في الآخر، وتسلسل PNG بيكمّل من نفس الرقم.
+// الحد الحقيقي: لو الصفحة اتقفلت أو اتعملها ريفريش، JOB بيروح والتقدم بيضيع.
+let JOB = null;
+
+function setPaused(on) {
+  S.paused = !!on;
+  if (el.resume) {
+    el.resume.classList.toggle('hide', !on);
+    if (on && JOB) el.resume.textContent = T('btn.resume', { i: JOB.next, n: JOB.total });
+  }
+  if (el.pauseNote) el.pauseNote.classList.toggle('hide', !on);
+  if (el.stop) el.stop.classList.toggle('hide', !!on);
+}
+
+function discardJob(quiet) {
+  if (!JOB) return;
+  const source = JOB.source, sinks = JOB.sinks || [];
+  JOB = null;
+  for (const s of sinks) { try { if (s && s.enc && s.enc.state !== 'closed') s.enc.close(); } catch (e) { } }
+  try { if (source) source.close(); } catch (e) { }
+  setPaused(false);
+  updateRunButton();
+  if (!quiet) log(T('log.discarded'));
+}
+
+function failRender(e) {
+  const msg = (e && e.message) ? e.message : String(e);
+  log(T('log.failed', { msg }));
+  stat(T('stat.failed', { msg }));
+  console.error(e);
+  window.__lastError = msg;
+  S.running = false;
+  el.stop.disabled = true;
+  updateRunButton();
+}
+
+// فتح المصدر وتجهيز المشفّرات والموديل — مرة واحدة لكل مهمة
+async function startJob() {
+  const step = Math.max(1, Number(el.step.value) || 1);
+  stat(T('stat.opening'));
+  let source = null, srcW, srcH, rotation = 0, total, outFps;
+
+  // مصدر الفريمات: WebCodecs لو الملف mp4/mov، وإلا seek
+  const isMp4 = /\.(mp4|mov|m4v|qt)$/i.test(S.name) || /video\/(mp4|quicktime)/.test(S.file.type);
+  if (hasWebCodecs() && isMp4) {
+    try {
+      source = await Mp4FrameSource.create(await S.file.arrayBuffer());
+      srcW = source.displayW; srcH = source.displayH; rotation = source.rotation;
+      outFps = Math.max(1, source.fps / step);
+      total = Math.floor(source.frameCount / step);
+      log(T('log.webcodecs', { codec: source.codec, w: srcW, h: srcH, fps: source.fps.toFixed(2), n: source.frameCount, rot: rotation }));
+    } catch (e) {
+      log(T('log.mp4fail', { msg: e.message }));
+      source = null;
+    }
+  }
+  if (!source) {
+    srcW = S.vw; srcH = S.vh;
+    outFps = 30 / step;
+    total = Math.floor(S.duration * outFps);
+    log(T('log.seek'));
+  }
+
+  computeSizes(srcW, srcH);
+  S.outFps = outFps;
+  setupEditCapture(total);
+  S.edit.isMp4 = !!isMp4; S.edit.rotation = rotation; S.edit.step = step;
+  if (el.editBody) el.editBody.classList.add('hide');
+  if (el.editEmpty) el.editEmpty.classList.remove('hide');
+  log(T('log.sizes', { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
+
+  stat(T('stat.loading'));
+  await loadModel();
+  ortDiag();
+  if (S.sessionKind === 'objects') log(T('log.objectsSlow'));
+  if (typeof VideoEncoder === 'undefined') throw new Error('المتصفح ده مفيهوش WebCodecs (VideoEncoder). لازم كروم حديث.');
+
+  const bitrate = bitrateFor(S.outW, S.outH, outFps);
+  const srcAudio = await loadAudioTrack();
+  const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, 'avc', srcAudio);
+  const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), 'avc');
+  const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
+  if (!greenSink && !matteSink) {
+    try { if (source) source.close(); } catch (e) { }
+    throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
+  }
+  if (!alphaSink) log(T('log.alphaUnsupported'));
+  const sinks = [];
+  if (greenSink) sinks.push(greenSink);
+  if (matteSink) sinks.push(matteSink);
+  if (alphaSink) sinks.push(alphaSink);
+  log(T('log.outputs', { list: sinks.map(s => s.ext).join(' + ') }));
+
+  initCanvases();
+  if (el.preview) el.preview.classList.remove('hide');
+  el.cutout.width = S.outW; el.cutout.height = S.outH;
+  el.matte.width = S.outW; el.matte.height = S.outH;
+
+  JOB = {
+    step, source, rotation, total, outFps, bitrate,
+    greenSink, matteSink, alphaSink, sinks,
+    rec: newRec(), next: 0, frameDur: Math.round(1e6 / outFps),
+    wantAlpha: el.alphaout ? el.alphaout.checked : true,
+    pngEntries: [], pngBytes: 0, pngStopped: false, stillBlob: null,
+    stats: { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 },
+    ms: 0, pauses: 0,
+  };
+  S.stats = JOB.stats;
+  return JOB;
+}
+
+// حلقة الفريمات من JOB.next لآخر المقطع — بتنفّذ كاملة أو توقف وتفضل قابلة للاستكمال
+async function runJob() {
+  const J = JOB;
+  if (!J) return;
   S.running = true; S.cancelled = false;
   el.run.disabled = true; el.stop.disabled = false;
+  setPaused(false);
   setStage('rendering');
   selectTab('result');
   if (el.matteFig) el.matteFig.classList.add('hide');
-  S.stats = { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 };
-  const tStart = performance.now();
-  const sinks = [];
-  let stillBlob = null, pngEntries = [], pngBytes = 0, pngStopped = false, source = null, alphaWebm = null;
+
+  const cutView = el.cutout.getContext('2d'), matteView = el.matte.getContext('2d');
+  const srcCtx = buf.srcModel.getContext('2d', { willReadFrequently: true });
+  const video = el.src;
+  const t0 = performance.now();
+  if (J.next > 0) log(T('log.resumed', { i: J.next, n: J.total }));
 
   try {
-    const step = Math.max(1, Number(el.step.value) || 1);
-    stat(T('stat.opening'));
-
-    // مصدر الفريمات: WebCodecs لو الملف mp4/mov، وإلا seek
-    let srcW, srcH, rotation = 0, total, outFps;
-    const isMp4 = /\.(mp4|mov|m4v|qt)$/i.test(S.name) || /video\/(mp4|quicktime)/.test(S.file.type);
-    if (hasWebCodecs() && isMp4) {
-      try {
-        source = await Mp4FrameSource.create(await S.file.arrayBuffer());
-        srcW = source.displayW; srcH = source.displayH; rotation = source.rotation;
-        outFps = Math.max(1, source.fps / step);
-        total = Math.floor(source.frameCount / step);
-        log(T('log.webcodecs', { codec: source.codec, w: srcW, h: srcH, fps: source.fps.toFixed(2), n: source.frameCount, rot: rotation }));
-      } catch (e) {
-        log(T('log.mp4fail', { msg: e.message }));
-        source = null;
-      }
-    }
-    if (!source) {
-      srcW = S.vw; srcH = S.vh;
-      outFps = 30 / step;
-      total = Math.floor(S.duration * outFps);
-      log(T('log.seek'));
-    }
-
-    computeSizes(srcW, srcH);
-    S.outFps = outFps;
-    setupEditCapture(total);
-    S.edit.isMp4 = !!isMp4; S.edit.rotation = rotation; S.edit.step = step;
-    if (el.editBody) el.editBody.classList.add('hide');
-    if (el.editEmpty) el.editEmpty.classList.remove('hide');
-    log(T('log.sizes', { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
-
-    stat(T('stat.loading'));
-    await loadModel();
-    if (typeof VideoEncoder === 'undefined') throw new Error('المتصفح ده مفيهوش WebCodecs (VideoEncoder). لازم كروم حديث.');
-
-    const bitrate = bitrateFor(S.outW, S.outH, outFps);
-    const srcAudio = await loadAudioTrack();
-    const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, 'avc', srcAudio);
-    const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), 'avc');
-    const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
-    if (!greenSink && !matteSink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
-    if (!alphaSink) log(T('log.alphaUnsupported'));
-    if (greenSink) sinks.push(greenSink);
-    if (matteSink) sinks.push(matteSink);
-    if (alphaSink) sinks.push(alphaSink);
-    log(T('log.outputs', { list: sinks.map(s => s.ext).join(' + ') }));
-
-    initCanvases();
-    if (el.preview) el.preview.classList.remove('hide');
-    el.cutout.width = S.outW; el.cutout.height = S.outH;
-    el.matte.width = S.outW; el.matte.height = S.outH;
-    const cutView = el.cutout.getContext('2d'), matteView = el.matte.getContext('2d');
-    const srcCtx = buf.srcModel.getContext('2d', { willReadFrequently: true });
-
-    const video = el.src;
-    let rec = newRec();
-    const frameDur = Math.round(1e6 / outFps);
-    const wantAlpha = el.alphaout ? el.alphaout.checked : true;
-
-    for (let i = 0; i < total; i++) {
+    for (let i = J.next; i < J.total; i++) {
       if (S.cancelled) { log(T('log.cancelled')); break; }
 
       const tDec = performance.now();
-      if (source) {
+      if (J.source) {
         let frame = null;
-        for (let k = 0; k < step; k++) {
+        for (let k = 0; k < J.step; k++) {
           if (frame) frame.close();
-          frame = await source.next();
+          frame = await J.source.next();
           if (!frame) break;
         }
         if (!frame) { log(T('log.sourceEnded', { i })); break; }
-        drawFrame(srcCtx, frame, S.modelW, S.modelH, rotation);
+        drawFrame(srcCtx, frame, S.modelW, S.modelH, J.rotation);
         frame.close();
       } else {
-        await seek(video, Math.min(S.duration - 1 / 240, Math.max(0.001, (i * step) / 30)));
+        await seek(video, Math.min(S.duration - 1 / 240, Math.max(0.001, (i * J.step) / 30)));
         srcCtx.drawImage(video, 0, 0, S.modelW, S.modelH);
       }
       const srcT = frameToTensor(buf.srcModel);
       const decodeMs = performance.now() - tDec;
 
       const tInf = performance.now();
-      const out = await runModel(srcT, rec);
+      const out = await runModel(srcT, J.rec);
       const inferMs = performance.now() - tInf;
-      rec = out.rec;
+      J.rec = out.rec;
 
       const tEnc = performance.now();
       writeCutout(out.fgr, out.pha);
@@ -659,99 +742,153 @@ async function render() {
       captureAlpha();
       writeGreen();
 
-      if (greenSink) greenSink.add(buf.green, i, frameDur);
-      if (matteSink) matteSink.add(buf.matte, i, frameDur);
-      if (alphaSink) alphaSink.add(buf.out, i, frameDur);
-      if (i === Math.floor(total / 2)) stillBlob = await toPngBlob(buf.out);
-      if (wantAlpha && !pngStopped) {
-        if (pngBytes > 400 * 1048576) { pngStopped = true; log(T('log.pngStopped')); }
-        else { const b = await toPngBlob(buf.out); pngEntries.push({ name: `frame_${String(i).padStart(5, '0')}.png`, blob: b }); pngBytes += b.size; }
+      if (J.greenSink) J.greenSink.add(buf.green, i, J.frameDur);
+      if (J.matteSink) J.matteSink.add(buf.matte, i, J.frameDur);
+      if (J.alphaSink) J.alphaSink.add(buf.out, i, J.frameDur);
+      if (i === Math.floor(J.total / 2)) J.stillBlob = await toPngBlob(buf.out);
+      if (J.wantAlpha && !J.pngStopped) {
+        if (J.pngBytes > 400 * 1048576) { J.pngStopped = true; log(T('log.pngStopped')); }
+        else { const b = await toPngBlob(buf.out); J.pngEntries.push({ name: `frame_${String(i).padStart(5, '0')}.png`, blob: b }); J.pngBytes += b.size; }
       }
       const encodeMs = performance.now() - tEnc;
 
-      cutView.clearRect(0, 0, S.outW, S.outH);
-      cutView.drawImage(buf.out, 0, 0);
-      matteView.drawImage(buf.matte, 0, 0);
+      // معاينة الشاشة بتتحدّث كل 200ms بدل كل فريم — توفير رسم كانفس كامل على الموبايل
+      const nowMs = performance.now();
+      if (nowMs - (J.lastPreview || 0) > 200) {
+        J.lastPreview = nowMs;
+        cutView.clearRect(0, 0, S.outW, S.outH);
+        cutView.drawImage(buf.out, 0, 0);
+        matteView.drawImage(buf.matte, 0, 0);
+      }
 
-      S.stats.frames++; S.stats.inferMs += inferMs; S.stats.decodeMs += decodeMs; S.stats.encodeMs += encodeMs;
+      J.stats.frames++; J.stats.inferMs += inferMs; J.stats.decodeMs += decodeMs; J.stats.encodeMs += encodeMs;
+      J.next = i + 1;
 
-      const done = i + 1, elapsed = (performance.now() - tStart) / 1000;
-      const fpsNow = done / elapsed, eta = fpsNow > 0 ? (total - done) / fpsNow : 0;
-      setProg(done / total);
-      S.lastStat = { kind: 'progress', vars: { i: done, n: total, fps: fpsNow.toFixed(2), eta: Math.round(eta), inf: inferMs.toFixed(0), dec: decodeMs.toFixed(0), enc: encodeMs.toFixed(0) } };
+      const done = i + 1, elapsed = (J.ms + (performance.now() - t0)) / 1000;
+      const fpsNow = done / elapsed, eta = fpsNow > 0 ? (J.total - done) / fpsNow : 0;
+      setProg(done / J.total);
+      // الوقت الباقي بصيغة مقروءة، واسم الموديل ظاهر عشان يبقى واضح مين اللي بيبطّأ
+      const etaTxt = eta >= 90
+        ? Math.floor(eta / 60) + ':' + String(Math.floor(eta % 60)).padStart(2, '0')
+        : Math.round(eta) + T('unit.sec');
+      const modelTxt = T(S.sessionKind === 'objects' ? 'model.objects' : 'model.people');
+      S.lastStat = { kind: 'progress', vars: { i: done, n: J.total, m: modelTxt, fps: fpsNow.toFixed(2), eta: etaTxt, inf: inferMs.toFixed(0), dec: decodeMs.toFixed(0), enc: encodeMs.toFixed(0) } };
       stat(T('stat.progress', S.lastStat.vars));
-      while (greenSink && greenSink.enc.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 4));
+      while (J.greenSink && J.greenSink.enc.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 4));
       if ((i & 7) === 0) await new Promise(r => setTimeout(r, 0));
     }
-
-    if (!S.cancelled) {
-      stat(T('stat.collecting'));
-      const results = [];
-      for (const s of sinks) {
-        const blob = await s.finish();
-        const name = s === greenSink ? `cutout_green.${s.ext}` : s === matteSink ? `matte.${s.ext}` : `cutout_alpha.${s.ext}`;
-        const labelKey = s === greenSink ? 'out.green' : s === matteSink ? 'out.matte' : 'out.alpha';
-        results.push({ blob, name, labelKey });
-      }
-      if (pngEntries.length) {
-        stat(T('stat.recording', { i: 0, n: pngEntries.length }));
-        const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
-        const recAudio = await loadAudioBuffer();
-        const rec = await recordAlphaWebm(pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n) => {
-          stat(T('stat.recording', { i, n }));
-        }, recAudio);
-        if (rec.error) log(T('log.alphaFailed', { msg: rec.error }));
-        else {
-          alphaWebm = rec;
-          results.push({ blob: rec.blob, name: 'cutout_alpha.webm', labelKey: 'out.alpha' });
-          log(T('log.alphaWebm', { mb: (rec.blob.size / 1048576).toFixed(1), mime: rec.mime, d: rec.drift }));
-        }
-        const zip = await makeZip(pngEntries);
-        results.push({ blob: zip, name: 'frames_png.zip', labelKey: 'out.zip', vars: { n: pngEntries.length } });
-      }
-      if (stillBlob) results.push({ blob: stillBlob, name: 'still.png', labelKey: 'out.still' });
-
-      S.results = results;
-      renderDownloads();
-      const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
-      if (playable) el.result.src = URL.createObjectURL(playable.blob);
-      setStage('result');
-      selectTab('result');
-      if (el.matteFig) el.matteFig.classList.remove('hide');
-
-      const totalSec = (performance.now() - tStart) / 1000, n = Math.max(1, S.stats.frames);
-      const summary = {
-        frames: S.stats.frames, seconds: +totalSec.toFixed(2), fps: +(S.stats.frames / totalSec).toFixed(2),
-        inferMsPerFrame: +(S.stats.inferMs / n).toFixed(1), decodeMsPerFrame: +(S.stats.decodeMs / n).toFixed(1),
-        encodeMsPerFrame: +(S.stats.encodeMs / n).toFixed(1),
-        modelInput: `${S.modelW}x${S.modelH}`, output: `${S.outW}x${S.outH}`, outFps: +S.outFps.toFixed(2),
-        ratio: +S.ratio.toFixed(3), threads: ort.env.wasm.numThreads, decoder: source ? source.codec : 'seek', model: S.sessionKind,
-        step, alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: pngEntries.length, pngMB: +(pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
-        outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
-      };
-      S.hasRendered = true;
-      updateRunButton();
-      S.lastStat = { kind: 'done', vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
-      stat(T('stat.done', S.lastStat.vars));
-      log('STATS ' + JSON.stringify(summary));
-      window.__lastStats = summary;
-      setProg(1);
-      if (S.edit) { S.edit.frames = S.stats.frames; showEditPanel(); }
-    }
   } catch (e) {
-    log(T('log.failed', { msg: (e && e.message ? e.message : String(e)) }));
-    stat(T('stat.failed', { msg: (e && e.message ? e.message : String(e)) }));
-    console.error(e);
-    window.__lastError = String(e && e.message ? e.message : e);
-  } finally {
-    try { el.src.pause(); } catch (e) { }
-    if (source) source.close();
-    S.running = false;
-    updateRunButton();
-    el.stop.disabled = true;
+    J.ms += performance.now() - t0;
+    discardJob(true);
+    failRender(e);
+    return;
   }
+
+  J.ms += performance.now() - t0;
+  S.running = false;
+  el.stop.disabled = true;
+
+  if (S.cancelled) {
+    // وقف من المستخدم: الحالة زي ما هي، والاستكمال من نفس الفريم
+    J.pauses++;
+    setPaused(true);
+    S.lastStat = { kind: 'paused', vars: { i: J.next, n: J.total } };
+    stat(T('stat.paused', { i: J.next, n: J.total }));
+    updateRunButton();
+    return;
+  }
+
+  await finishJob();
 }
 
+// جمع الملفات: بيتنادى مرة واحدة بس لما كل الفريمات تخلص
+async function finishJob() {
+  const J = JOB;
+  if (!J) return;
+  stat(T('stat.collecting'));
+  const results = [];
+  for (const s of J.sinks) {
+    const blob = await s.finish();
+    const name = s === J.greenSink ? `cutout_green.${s.ext}` : s === J.matteSink ? `matte.${s.ext}` : `cutout_alpha.${s.ext}`;
+    const labelKey = s === J.greenSink ? 'out.green' : s === J.matteSink ? 'out.matte' : 'out.alpha';
+    results.push({ blob, name, labelKey });
+  }
+  let alphaWebm = null;
+  if (J.pngEntries.length) {
+    stat(T('stat.recording', { i: 0, n: J.pngEntries.length }));
+    const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
+    const recAudio = await loadAudioBuffer();
+    const rec = await recordAlphaWebm(J.pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n) => {
+      stat(T('stat.recording', { i, n }));
+    }, recAudio);
+    if (rec.error) log(T('log.alphaFailed', { msg: rec.error }));
+    else {
+      alphaWebm = rec;
+      results.push({ blob: rec.blob, name: 'cutout_alpha.webm', labelKey: 'out.alpha' });
+      log(T('log.alphaWebm', { mb: (rec.blob.size / 1048576).toFixed(1), mime: rec.mime, d: rec.drift }));
+    }
+    const zip = await makeZip(J.pngEntries);
+    results.push({ blob: zip, name: 'frames_png.zip', labelKey: 'out.zip', vars: { n: J.pngEntries.length } });
+  }
+  if (J.stillBlob) results.push({ blob: J.stillBlob, name: 'still.png', labelKey: 'out.still' });
+
+  S.results = results;
+  renderDownloads();
+  const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
+  if (playable) el.result.src = URL.createObjectURL(playable.blob);
+  setStage('result');
+  selectTab('result');
+  if (el.matteFig) el.matteFig.classList.remove('hide');
+
+  const totalSec = J.ms / 1000, n = Math.max(1, J.stats.frames);
+  const summary = {
+    frames: J.stats.frames, seconds: +totalSec.toFixed(2), fps: +(J.stats.frames / totalSec).toFixed(2),
+    inferMsPerFrame: +(J.stats.inferMs / n).toFixed(1), decodeMsPerFrame: +(J.stats.decodeMs / n).toFixed(1),
+    encodeMsPerFrame: +(J.stats.encodeMs / n).toFixed(1),
+    modelInput: `${S.modelW}x${S.modelH}`, output: `${S.outW}x${S.outH}`, outFps: +S.outFps.toFixed(2),
+    ratio: +S.ratio.toFixed(3), threads: ort.env.wasm.numThreads, decoder: J.source ? J.source.codec : 'seek', model: S.sessionKind,
+    step: J.step, pauses: J.pauses, resumedFrom: J.pauses ? true : false,
+    alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: J.pngEntries.length, pngMB: +(J.pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
+    outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
+  };
+  S.hasRendered = true;
+
+  const src = J.source;
+  JOB = null;
+  try { if (src) src.close(); } catch (e) { }
+  setPaused(false);
+  updateRunButton();
+  S.lastStat = { kind: 'done', vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
+  stat(T('stat.done', S.lastStat.vars));
+  log('STATS ' + JSON.stringify(summary));
+  window.__lastStats = summary;
+  setProg(1);
+  if (S.edit) { S.edit.frames = S.stats.frames; showEditPanel(); }
+}
+
+async function render() {
+  // رد فعل ظاهر على أي دوسة، حتى لو حاجة بعد كده فشلت
+  if (S.running) { stat(T('stat.busy')); return; }
+  if (!S.file) { stat(T('stat.nofile')); return; }
+  if (JOB) discardJob(); // «ابدأ من الأول» بيبدأ من الصفر فعلاً
+  stat(T('stat.starting'));
+  try {
+    await startJob();
+  } catch (e) {
+    failRender(e);
+    return;
+  }
+  await runJob();
+  try { el.src.pause(); } catch (e) { }
+}
+
+async function resumeRender() {
+  if (S.running) { stat(T('stat.busy')); return; }
+  if (!JOB) { stat(T('stat.nofile')); return; }
+  stat(T('stat.starting'));
+  await runJob();
+  try { el.src.pause(); } catch (e) { }
+}
 // ---------- عرض مترجم ----------
 const DL_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>';
 
@@ -759,6 +896,28 @@ function renderMeta() {
   if (!S.metaData) { el.meta.textContent = T('meta.none'); return; }
   const d = S.metaData;
   el.meta.innerHTML = `<span>${d.w}×${d.h}</span><i>·</i><span>${d.dur} ${T('unit.sec')}</span><i>·</i><span>${d.mb}MB</span>`;
+}
+
+const hasNativeSave = () => !!(window.AndroidSave && window.AndroidSave.available && window.AndroidSave.available());
+
+// حفظ ملف الخرج في مجلد التنزيلات: بنقطّع الـblob لأجزاء base64 ونبعتهم للجسر
+async function saveViaBridge(r) {
+  const buf = new Uint8Array(await r.blob.arrayBuffer());
+  const mime = r.blob.type || 'application/octet-stream';
+  let res = window.AndroidSave.begin(r.name, mime);
+  if (res !== 'OK') { stat(T('stat.saveFail', { msg: res })); return; }
+  const CH = 384 * 1024;
+  for (let i = 0; i < buf.length; i += CH) {
+    const part = buf.subarray(i, Math.min(buf.length, i + CH));
+    let bin = '';
+    for (let k = 0; k < part.length; k += 8192) bin += String.fromCharCode.apply(null, part.subarray(k, k + 8192));
+    const out = window.AndroidSave.chunk(btoa(bin));
+    if (out !== 'OK') { window.AndroidSave.end(); stat(T('stat.saveFail', { msg: out })); return; }
+    stat(T('stat.saving', { name: r.name, p: Math.round((100 * (i + part.length)) / (buf.length || 1)) }));
+    await new Promise((res2) => setTimeout(res2, 0));
+  }
+  const done = window.AndroidSave.end();
+  stat(done === 'OK' ? T('stat.saved', { name: r.name }) : T('stat.saveFail', { msg: done }));
 }
 
 function renderDownloads() {
@@ -772,6 +931,10 @@ function renderDownloads() {
     S.objectUrls.push(url);
     const a = document.createElement('a');
     a.className = 'dl'; a.href = url; a.download = r.name;
+    // في التطبيق الـWebView مابيحفظش blobs لوحده، فبنكتب الملف في التنزيلات من ناحية أندرويد
+    if (hasNativeSave()) {
+      a.addEventListener('click', (ev) => { ev.preventDefault(); saveViaBridge(r).catch((e) => stat(T('stat.saveFail', { msg: (e && e.message) || String(e) }))); });
+    }
     const mb = (r.blob.size / 1048576).toFixed(1);
     const vars = Object.assign({}, r.vars || {});
     if (r.bgKey) vars.bg = T(BG_KEYS[r.bgKey]);
@@ -1293,6 +1456,7 @@ if (ED.canvas) {
 
 // ---------- التهيئة ----------
 el.file.addEventListener('change', async (e) => {
+  if (JOB) discardJob();
   const f = e.target.files && e.target.files[0];
   if (!f) return;
   S.file = f;
@@ -1368,8 +1532,9 @@ el.run.addEventListener('click', () => {
   });
 });
 el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled = true; });
+if (el.resume) el.resume.addEventListener('click', () => { resumeRender().catch(failRender); });
 
-window.__app = { S, el, render, loadModel, applyModelKind, runModel };
+window.__app = { S, el, render, resumeRender, loadModel, applyModelKind, runModel, getJob: () => JOB, discardJob };
 window.__setLr = (v) => { LR_TARGET = v; };
 window.__setQuality = (v) => { el.quality.value = String(v); };
 modelKindInit();

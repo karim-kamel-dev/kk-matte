@@ -8,8 +8,8 @@ android {
         applicationId 'dev.karim.kkmatte'
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName '1.3.0'
+        versionCode 5
+        versionName '2.2.0'
     }
 
     // The key lives in Actions Secrets, never in the repo. With no key present the build still
@@ -36,4 +36,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // WebViewAssetLoader: الصفحة تتخدم من https://appassets.androidplatform.net عشان COOP/COEP
+    implementation 'androidx.webkit:webkit:1.11.0'
 }

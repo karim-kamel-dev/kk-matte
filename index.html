@@ -171,6 +171,7 @@
     font-variant-numeric:tabular-nums;white-space:pre-line;min-height:34px;direction:ltr;unicode-bidi:plaintext;text-align:start}
   html[dir="rtl"] .stat{text-align:right}
   .actions{display:flex;gap:10px}
+  .pausetxt{margin:-2px 0 9px;font-size:11.5px;line-height:1.55;color:var(--ink-3)}
   button{font:inherit;border-radius:13px;border:1px solid transparent;cursor:pointer}
   .primary{
     flex:1;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;
@@ -178,7 +179,8 @@
   }
   .primary:disabled{background:rgba(255,255,255,.055);color:rgba(255,255,255,.34);border-color:var(--line)}
   .primary .ico{width:15px;height:15px}
-  .ghost{width:96px;height:52px;background:transparent;border-color:var(--line-strong);color:var(--ink-2);font-size:14.5px}
+  .ghost{width:96px;height:52px;display:flex;align-items:center;justify-content:center;gap:7px;background:transparent;border-color:var(--line-strong);color:var(--ink-2);font-size:14.5px}
+  .ghost .ico{width:14px;height:14px}
   .ghost:disabled{opacity:.3}
 
   .hide{display:none}
@@ -367,7 +369,9 @@
 <div class="bar">
   <div class="track"><i id="prog"></i></div>
   <div class="stat" id="stat" data-i18n="stat.ready">جاهز</div>
+  <div class="pausetxt hide" id="pauseNote" data-i18n="note.pause">الاستكمال شغّال طول ما الصفحة مفتوحة. لو قفلت التطبيق أو عملت ريفريش، التقدم بيضيع.</div>
   <div class="actions">
+    <button class="primary hide" id="resume" type="button">كمّل</button>
     <button class="primary" id="run" disabled>
       <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
       <span id="runLabel">ابدأ الرندر</span>

@@ -181,6 +181,7 @@
     font-variant-numeric:tabular-nums;white-space:pre-line;min-height:34px;direction:ltr;unicode-bidi:plaintext;text-align:start}
   html[dir="rtl"] .stat{text-align:right}
   .actions{display:flex;gap:10px}
+  .pausetxt{margin:-2px 0 9px;font-size:11.5px;line-height:1.55;color:var(--ink-3)}
   button{font:inherit;border-radius:13px;border:1px solid transparent;cursor:pointer}
   .primary{
     flex:1;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;
@@ -188,7 +189,8 @@
   }
   .primary:disabled{background:rgba(255,255,255,.055);color:rgba(255,255,255,.34);border-color:var(--line)}
   .primary .ico{width:15px;height:15px}
-  .ghost{width:96px;height:52px;background:transparent;border-color:var(--line-strong);color:var(--ink-2);font-size:14.5px}
+  .ghost{width:96px;height:52px;display:flex;align-items:center;justify-content:center;gap:7px;background:transparent;border-color:var(--line-strong);color:var(--ink-2);font-size:14.5px}
+  .ghost .ico{width:14px;height:14px}
   .ghost:disabled{opacity:.3}
 
   .hide{display:none}
@@ -377,7 +379,9 @@
 <div class="bar">
   <div class="track"><i id="prog"></i></div>
   <div class="stat" id="stat" data-i18n="stat.ready">جاهز</div>
+  <div class="pausetxt hide" id="pauseNote" data-i18n="note.pause">الاستكمال شغّال طول ما الصفحة مفتوحة. لو قفلت التطبيق أو عملت ريفريش، التقدم بيضيع.</div>
   <div class="actions">
+    <button class="primary hide" id="resume" type="button">كمّل</button>
     <button class="primary" id="run" disabled>
       <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
       <span id="runLabel">ابدأ الرندر</span>
@@ -417,6 +421,19 @@
       'model.statPeople': 'موديل الأشخاص جاهز.',
       'model.statObjects': 'موديل الأشياء والحيوانات جاهز — أبطأ من موديل الأشخاص.',
       'log.model': 'الموديل: {m}',
+      'log.objectsSlow': 'موديل الأشياء والحيوانات أبطأ من موديل الأشخاص حوالي 5 مرات — الوقت المتوقع أطول.',
+      'diag.yes': 'أيوه',
+      'diag.no': 'لأ',
+      'log.diag': 'تشخيص: wasm SIMD={simd} · SharedArrayBuffer={sab} · كور={cores} · threads={th} · ORT={ver} · إدخال {w}x{h} · نسبة {r}',
+      'stat.saving': 'بحفظ {name}… {p}%',
+      'stat.saved': 'اتحفظ في التنزيلات: {name}',
+      'stat.saveFail': 'الحفظ فشل: {msg}',
+      'btn.resume': 'كمّل من الفريم {i}',
+      'btn.restart': 'من الأول',
+      'stat.paused': 'وقف عند الفريم {i} من {n} — الشغل محفوظ.',
+      'note.pause': 'الاستكمال شغّال طول ما الصفحة مفتوحة. لو قفلت التطبيق أو عملت ريفريش، التقدم بيضيع.',
+      'log.resumed': 'بكمّل من الفريم {i} من {n}.',
+      'log.discarded': 'الشغل الموقف اتشال، الرندر هيبدأ من الأول.',
       'q.low': 'منخفضة · 480',
       'q.med': 'متوسطة · 720',
       'q.high': 'عالية · 1080',
@@ -447,7 +464,7 @@
       'stat.loading': 'بحمّل الموديل…',
       'stat.collecting': 'بلمّ الملفات…',
       'stat.recording': 'تسجيل الشفاف {i}/{n}…',
-      'stat.progress': 'فريم {i}/{n} · {fps} ف/ث · باقي ~{eta} ث\nاستنتاج {inf}ms · فك {dec}ms · ترميز {enc}ms',
+      'stat.progress': 'فريم {i}/{n} · {m} · {fps} ف/ث · باقي ~{eta}\nاستنتاج {inf}ms · فك {dec}ms · ترميز {enc}ms',
       'stat.done': 'خلص. {n} فريم في {s} ث · {fps} ف/ث',
       'stat.failed': 'فشل: {msg}',
       'log.loaded': 'الموديل اتحمّل في {s} ث · threads={th} simd={simd}',
@@ -527,6 +544,19 @@
       'model.statPeople': 'People model ready.',
       'model.statObjects': 'Objects & animals model ready — slower than the people model.',
       'log.model': 'Model: {m}',
+      'log.objectsSlow': 'The objects & animals model is about 5x slower than the people model — expect a longer render.',
+      'diag.yes': 'yes',
+      'diag.no': 'no',
+      'log.diag': 'Diagnostics: wasm SIMD={simd} · SharedArrayBuffer={sab} · cores={cores} · threads={th} · ORT={ver} · input {w}x{h} · ratio {r}',
+      'stat.saving': 'Saving {name}… {p}%',
+      'stat.saved': 'Saved to Downloads: {name}',
+      'stat.saveFail': 'Saving failed: {msg}',
+      'btn.resume': 'Resume from frame {i}',
+      'btn.restart': 'From the start',
+      'stat.paused': 'Stopped at frame {i} of {n} — the work is kept.',
+      'note.pause': 'Resume works while this page stays open. Close the app or reload and the progress is lost.',
+      'log.resumed': 'Resuming from frame {i} of {n}.',
+      'log.discarded': 'The stopped render was discarded, the next one starts from the beginning.',
       'q.low': 'Low · 480',
       'q.med': 'Medium · 720',
       'q.high': 'High · 1080',
@@ -557,7 +587,7 @@
       'stat.loading': 'Loading the model…',
       'stat.collecting': 'Finishing the files…',
       'stat.recording': 'Recording transparency {i}/{n}…',
-      'stat.progress': 'Frame {i}/{n} · {fps} fps · ~{eta}s left\nInference {inf}ms · decode {dec}ms · encode {enc}ms',
+      'stat.progress': 'Frame {i}/{n} · {m} · {fps} fps · ~{eta} left\nInference {inf}ms · decode {dec}ms · encode {enc}ms',
       'stat.done': 'Done. {n} frames in {s}s · {fps} fps',
       'stat.failed': 'Failed: {msg}',
       'log.loaded': 'Model loaded in {s}s · threads={th} simd={simd}',
@@ -29249,6 +29279,8 @@ var el2 = {
   scubRow: $("#scubRow"),
   modelSeg: $("#modelSeg"),
   modelNote: $("#modelNote"),
+  resume: $("#resume"),
+  pauseNote: $("#pauseNote"),
   src: $("#src")
 };
 var S = {
@@ -29284,10 +29316,16 @@ var stat = (t) => {
 function updateRunButton() {
   const failed = !!S.loadFailed;
   const waiting = !failed && !!S.file && (!S.ready || S.loading);
+  const paused = !!S.paused;
   if (el2.runLabel) {
-    el2.runLabel.textContent = failed ? T("btn.failed") : waiting ? T("btn.wait") : T(S.hasRendered ? "btn.rerun" : "btn.run");
+    el2.runLabel.textContent = failed ? T("btn.failed") : waiting ? T("btn.wait") : paused ? T("btn.restart") : T(S.hasRendered ? "btn.rerun" : "btn.run");
   }
-  if (el2.run) el2.run.disabled = failed || !S.ready || S.loading || S.running;
+  if (el2.run) {
+    el2.run.disabled = failed || !S.ready || S.loading || S.running;
+    el2.run.classList.toggle("primary", !paused);
+    el2.run.classList.toggle("ghost", paused);
+  }
+  if (el2.resume) el2.resume.disabled = S.running || !S.ready;
 }
 var scrubTimer = 0;
 var previewBusy = false;
@@ -29413,6 +29451,7 @@ function applyModelKind(k2, quiet) {
     log(T("log.model", { m: T(k2 === "objects" ? "model.objects" : "model.people") }));
     stat(T(k2 === "objects" ? "model.statObjects" : "model.statPeople"));
   }
+  if (JOB) discardJob();
   if (S.session && S.sessionKind !== k2) releaseSession();
   updateRunButton();
 }
@@ -29490,6 +29529,27 @@ async function runModel(srcT, rec) {
 }
 var zero = () => new yt("float32", new Float32Array(1), [1, 1, 1, 1]);
 var newRec = () => ({ r1i: zero(), r2i: zero(), r3i: zero(), r4i: zero() });
+var SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+function ortDiag() {
+  let simd = false;
+  try {
+    simd = WebAssembly.validate(SIMD_PROBE);
+  } catch (e) {
+  }
+  const sab = typeof SharedArrayBuffer !== "undefined";
+  const cores = navigator.hardwareConcurrency || 0;
+  const ver = z && z.versions && (z.versions.web || z.versions.common) || "?";
+  log(T("log.diag", {
+    simd: simd ? T("diag.yes") : T("diag.no"),
+    sab: sab ? T("diag.yes") : T("diag.no"),
+    cores,
+    th: z.wasm.numThreads,
+    ver,
+    w: S.modelW,
+    h: S.modelH,
+    r: S.ratio.toFixed(3)
+  }));
+}
 function seek(video, t) {
   return new Promise((resolve) => {
     if (Math.abs(video.currentTime - t) < 5e-4 && video.readyState >= 2) return resolve();
@@ -29868,6 +29928,321 @@ async function recordAlphaWebm(frames, w2, h, fps, bitrate, onProgress, audioBuf
   const drift = (performance.now() - t0) / 1e3 - frames.length / fps;
   return { blob: new Blob(chunks, { type: "video/webm" }), mime, drift: +drift.toFixed(2), audio: withAudio };
 }
+var JOB = null;
+function setPaused(on) {
+  S.paused = !!on;
+  if (el2.resume) {
+    el2.resume.classList.toggle("hide", !on);
+    if (on && JOB) el2.resume.textContent = T("btn.resume", { i: JOB.next, n: JOB.total });
+  }
+  if (el2.pauseNote) el2.pauseNote.classList.toggle("hide", !on);
+  if (el2.stop) el2.stop.classList.toggle("hide", !!on);
+}
+function discardJob(quiet) {
+  if (!JOB) return;
+  const source = JOB.source, sinks = JOB.sinks || [];
+  JOB = null;
+  for (const s of sinks) {
+    try {
+      if (s && s.enc && s.enc.state !== "closed") s.enc.close();
+    } catch (e) {
+    }
+  }
+  try {
+    if (source) source.close();
+  } catch (e) {
+  }
+  setPaused(false);
+  updateRunButton();
+  if (!quiet) log(T("log.discarded"));
+}
+function failRender(e) {
+  const msg = e && e.message ? e.message : String(e);
+  log(T("log.failed", { msg }));
+  stat(T("stat.failed", { msg }));
+  console.error(e);
+  window.__lastError = msg;
+  S.running = false;
+  el2.stop.disabled = true;
+  updateRunButton();
+}
+async function startJob() {
+  const step = Math.max(1, Number(el2.step.value) || 1);
+  stat(T("stat.opening"));
+  let source = null, srcW, srcH, rotation = 0, total, outFps;
+  const isMp4 = /\.(mp4|mov|m4v|qt)$/i.test(S.name) || /video\/(mp4|quicktime)/.test(S.file.type);
+  if (hasWebCodecs() && isMp4) {
+    try {
+      source = await Mp4FrameSource.create(await S.file.arrayBuffer());
+      srcW = source.displayW;
+      srcH = source.displayH;
+      rotation = source.rotation;
+      outFps = Math.max(1, source.fps / step);
+      total = Math.floor(source.frameCount / step);
+      log(T("log.webcodecs", { codec: source.codec, w: srcW, h: srcH, fps: source.fps.toFixed(2), n: source.frameCount, rot: rotation }));
+    } catch (e) {
+      log(T("log.mp4fail", { msg: e.message }));
+      source = null;
+    }
+  }
+  if (!source) {
+    srcW = S.vw;
+    srcH = S.vh;
+    outFps = 30 / step;
+    total = Math.floor(S.duration * outFps);
+    log(T("log.seek"));
+  }
+  computeSizes(srcW, srcH);
+  S.outFps = outFps;
+  setupEditCapture(total);
+  S.edit.isMp4 = !!isMp4;
+  S.edit.rotation = rotation;
+  S.edit.step = step;
+  if (el2.editBody) el2.editBody.classList.add("hide");
+  if (el2.editEmpty) el2.editEmpty.classList.remove("hide");
+  log(T("log.sizes", { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
+  stat(T("stat.loading"));
+  await loadModel();
+  ortDiag();
+  if (S.sessionKind === "objects") log(T("log.objectsSlow"));
+  if (typeof VideoEncoder === "undefined") throw new Error("\u0627\u0644\u0645\u062A\u0635\u0641\u062D \u062F\u0647 \u0645\u0641\u064A\u0647\u0648\u0634 WebCodecs (VideoEncoder). \u0644\u0627\u0632\u0645 \u0643\u0631\u0648\u0645 \u062D\u062F\u064A\u062B.");
+  const bitrate = bitrateFor(S.outW, S.outH, outFps);
+  const srcAudio = await loadAudioTrack();
+  const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, "avc", srcAudio);
+  const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), "avc");
+  const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
+  if (!greenSink && !matteSink) {
+    try {
+      if (source) source.close();
+    } catch (e) {
+    }
+    throw new Error("\u0645\u0641\u064A\u0634 \u0645\u0634\u0641\u0651\u0631 \u0641\u064A\u062F\u064A\u0648 \u0645\u062A\u0627\u062D \u0641\u064A \u0627\u0644\u0645\u062A\u0635\u0641\u062D.");
+  }
+  if (!alphaSink) log(T("log.alphaUnsupported"));
+  const sinks = [];
+  if (greenSink) sinks.push(greenSink);
+  if (matteSink) sinks.push(matteSink);
+  if (alphaSink) sinks.push(alphaSink);
+  log(T("log.outputs", { list: sinks.map((s) => s.ext).join(" + ") }));
+  initCanvases();
+  if (el2.preview) el2.preview.classList.remove("hide");
+  el2.cutout.width = S.outW;
+  el2.cutout.height = S.outH;
+  el2.matte.width = S.outW;
+  el2.matte.height = S.outH;
+  JOB = {
+    step,
+    source,
+    rotation,
+    total,
+    outFps,
+    bitrate,
+    greenSink,
+    matteSink,
+    alphaSink,
+    sinks,
+    rec: newRec(),
+    next: 0,
+    frameDur: Math.round(1e6 / outFps),
+    wantAlpha: el2.alphaout ? el2.alphaout.checked : true,
+    pngEntries: [],
+    pngBytes: 0,
+    pngStopped: false,
+    stillBlob: null,
+    stats: { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 },
+    ms: 0,
+    pauses: 0
+  };
+  S.stats = JOB.stats;
+  return JOB;
+}
+async function runJob() {
+  const J2 = JOB;
+  if (!J2) return;
+  S.running = true;
+  S.cancelled = false;
+  el2.run.disabled = true;
+  el2.stop.disabled = false;
+  setPaused(false);
+  setStage("rendering");
+  selectTab("result");
+  if (el2.matteFig) el2.matteFig.classList.add("hide");
+  const cutView = el2.cutout.getContext("2d"), matteView = el2.matte.getContext("2d");
+  const srcCtx = buf.srcModel.getContext("2d", { willReadFrequently: true });
+  const video = el2.src;
+  const t0 = performance.now();
+  if (J2.next > 0) log(T("log.resumed", { i: J2.next, n: J2.total }));
+  try {
+    for (let i = J2.next; i < J2.total; i++) {
+      if (S.cancelled) {
+        log(T("log.cancelled"));
+        break;
+      }
+      const tDec = performance.now();
+      if (J2.source) {
+        let frame = null;
+        for (let k2 = 0; k2 < J2.step; k2++) {
+          if (frame) frame.close();
+          frame = await J2.source.next();
+          if (!frame) break;
+        }
+        if (!frame) {
+          log(T("log.sourceEnded", { i }));
+          break;
+        }
+        drawFrame(srcCtx, frame, S.modelW, S.modelH, J2.rotation);
+        frame.close();
+      } else {
+        await seek(video, Math.min(S.duration - 1 / 240, Math.max(1e-3, i * J2.step / 30)));
+        srcCtx.drawImage(video, 0, 0, S.modelW, S.modelH);
+      }
+      const srcT = frameToTensor(buf.srcModel);
+      const decodeMs = performance.now() - tDec;
+      const tInf = performance.now();
+      const out = await runModel(srcT, J2.rec);
+      const inferMs = performance.now() - tInf;
+      J2.rec = out.rec;
+      const tEnc = performance.now();
+      writeCutout(out.fgr, out.pha);
+      writeMatte(out.pha);
+      captureAlpha();
+      writeGreen();
+      if (J2.greenSink) J2.greenSink.add(buf.green, i, J2.frameDur);
+      if (J2.matteSink) J2.matteSink.add(buf.matte, i, J2.frameDur);
+      if (J2.alphaSink) J2.alphaSink.add(buf.out, i, J2.frameDur);
+      if (i === Math.floor(J2.total / 2)) J2.stillBlob = await toPngBlob(buf.out);
+      if (J2.wantAlpha && !J2.pngStopped) {
+        if (J2.pngBytes > 400 * 1048576) {
+          J2.pngStopped = true;
+          log(T("log.pngStopped"));
+        } else {
+          const b = await toPngBlob(buf.out);
+          J2.pngEntries.push({ name: `frame_${String(i).padStart(5, "0")}.png`, blob: b });
+          J2.pngBytes += b.size;
+        }
+      }
+      const encodeMs = performance.now() - tEnc;
+      const nowMs = performance.now();
+      if (nowMs - (J2.lastPreview || 0) > 200) {
+        J2.lastPreview = nowMs;
+        cutView.clearRect(0, 0, S.outW, S.outH);
+        cutView.drawImage(buf.out, 0, 0);
+        matteView.drawImage(buf.matte, 0, 0);
+      }
+      J2.stats.frames++;
+      J2.stats.inferMs += inferMs;
+      J2.stats.decodeMs += decodeMs;
+      J2.stats.encodeMs += encodeMs;
+      J2.next = i + 1;
+      const done = i + 1, elapsed = (J2.ms + (performance.now() - t0)) / 1e3;
+      const fpsNow = done / elapsed, eta = fpsNow > 0 ? (J2.total - done) / fpsNow : 0;
+      setProg(done / J2.total);
+      const etaTxt = eta >= 90 ? Math.floor(eta / 60) + ":" + String(Math.floor(eta % 60)).padStart(2, "0") : Math.round(eta) + T("unit.sec");
+      const modelTxt = T(S.sessionKind === "objects" ? "model.objects" : "model.people");
+      S.lastStat = { kind: "progress", vars: { i: done, n: J2.total, m: modelTxt, fps: fpsNow.toFixed(2), eta: etaTxt, inf: inferMs.toFixed(0), dec: decodeMs.toFixed(0), enc: encodeMs.toFixed(0) } };
+      stat(T("stat.progress", S.lastStat.vars));
+      while (J2.greenSink && J2.greenSink.enc.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 4));
+      if ((i & 7) === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+  } catch (e) {
+    J2.ms += performance.now() - t0;
+    discardJob(true);
+    failRender(e);
+    return;
+  }
+  J2.ms += performance.now() - t0;
+  S.running = false;
+  el2.stop.disabled = true;
+  if (S.cancelled) {
+    J2.pauses++;
+    setPaused(true);
+    S.lastStat = { kind: "paused", vars: { i: J2.next, n: J2.total } };
+    stat(T("stat.paused", { i: J2.next, n: J2.total }));
+    updateRunButton();
+    return;
+  }
+  await finishJob();
+}
+async function finishJob() {
+  const J2 = JOB;
+  if (!J2) return;
+  stat(T("stat.collecting"));
+  const results = [];
+  for (const s of J2.sinks) {
+    const blob = await s.finish();
+    const name2 = s === J2.greenSink ? `cutout_green.${s.ext}` : s === J2.matteSink ? `matte.${s.ext}` : `cutout_alpha.${s.ext}`;
+    const labelKey = s === J2.greenSink ? "out.green" : s === J2.matteSink ? "out.matte" : "out.alpha";
+    results.push({ blob, name: name2, labelKey });
+  }
+  let alphaWebm = null;
+  if (J2.pngEntries.length) {
+    stat(T("stat.recording", { i: 0, n: J2.pngEntries.length }));
+    const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
+    const recAudio = await loadAudioBuffer();
+    const rec = await recordAlphaWebm(J2.pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n2) => {
+      stat(T("stat.recording", { i, n: n2 }));
+    }, recAudio);
+    if (rec.error) log(T("log.alphaFailed", { msg: rec.error }));
+    else {
+      alphaWebm = rec;
+      results.push({ blob: rec.blob, name: "cutout_alpha.webm", labelKey: "out.alpha" });
+      log(T("log.alphaWebm", { mb: (rec.blob.size / 1048576).toFixed(1), mime: rec.mime, d: rec.drift }));
+    }
+    const zip = await makeZip(J2.pngEntries);
+    results.push({ blob: zip, name: "frames_png.zip", labelKey: "out.zip", vars: { n: J2.pngEntries.length } });
+  }
+  if (J2.stillBlob) results.push({ blob: J2.stillBlob, name: "still.png", labelKey: "out.still" });
+  S.results = results;
+  renderDownloads();
+  const playable = results.find((r) => r.name.startsWith("cutout_alpha")) || results.find((r) => r.name.startsWith("cutout_green"));
+  if (playable) el2.result.src = URL.createObjectURL(playable.blob);
+  setStage("result");
+  selectTab("result");
+  if (el2.matteFig) el2.matteFig.classList.remove("hide");
+  const totalSec = J2.ms / 1e3, n = Math.max(1, J2.stats.frames);
+  const summary = {
+    frames: J2.stats.frames,
+    seconds: +totalSec.toFixed(2),
+    fps: +(J2.stats.frames / totalSec).toFixed(2),
+    inferMsPerFrame: +(J2.stats.inferMs / n).toFixed(1),
+    decodeMsPerFrame: +(J2.stats.decodeMs / n).toFixed(1),
+    encodeMsPerFrame: +(J2.stats.encodeMs / n).toFixed(1),
+    modelInput: `${S.modelW}x${S.modelH}`,
+    output: `${S.outW}x${S.outH}`,
+    outFps: +S.outFps.toFixed(2),
+    ratio: +S.ratio.toFixed(3),
+    threads: z.wasm.numThreads,
+    decoder: J2.source ? J2.source.codec : "seek",
+    model: S.sessionKind,
+    step: J2.step,
+    pauses: J2.pauses,
+    resumedFrom: J2.pauses ? true : false,
+    alphaVideo: !!alphaWebm,
+    alphaDrift: alphaWebm ? alphaWebm.drift : null,
+    pngFrames: J2.pngEntries.length,
+    pngMB: +(J2.pngBytes / 1048576).toFixed(1),
+    loadMs: +S.loadMs.toFixed(0),
+    outputs: results.map((r) => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`)
+  };
+  S.hasRendered = true;
+  const src = J2.source;
+  JOB = null;
+  try {
+    if (src) src.close();
+  } catch (e) {
+  }
+  setPaused(false);
+  updateRunButton();
+  S.lastStat = { kind: "done", vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
+  stat(T("stat.done", S.lastStat.vars));
+  log("STATS " + JSON.stringify(summary));
+  window.__lastStats = summary;
+  setProg(1);
+  if (S.edit) {
+    S.edit.frames = S.stats.frames;
+    showEditPanel();
+  }
+}
 async function render() {
   if (S.running) {
     stat(T("stat.busy"));
@@ -29877,225 +30252,34 @@ async function render() {
     stat(T("stat.nofile"));
     return;
   }
+  if (JOB) discardJob();
   stat(T("stat.starting"));
-  S.running = true;
-  S.cancelled = false;
-  el2.run.disabled = true;
-  el2.stop.disabled = false;
-  setStage("rendering");
-  selectTab("result");
-  if (el2.matteFig) el2.matteFig.classList.add("hide");
-  S.stats = { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 };
-  const tStart = performance.now();
-  const sinks = [];
-  let stillBlob = null, pngEntries = [], pngBytes = 0, pngStopped = false, source = null, alphaWebm = null;
   try {
-    const step = Math.max(1, Number(el2.step.value) || 1);
-    stat(T("stat.opening"));
-    let srcW, srcH, rotation = 0, total, outFps;
-    const isMp4 = /\.(mp4|mov|m4v|qt)$/i.test(S.name) || /video\/(mp4|quicktime)/.test(S.file.type);
-    if (hasWebCodecs() && isMp4) {
-      try {
-        source = await Mp4FrameSource.create(await S.file.arrayBuffer());
-        srcW = source.displayW;
-        srcH = source.displayH;
-        rotation = source.rotation;
-        outFps = Math.max(1, source.fps / step);
-        total = Math.floor(source.frameCount / step);
-        log(T("log.webcodecs", { codec: source.codec, w: srcW, h: srcH, fps: source.fps.toFixed(2), n: source.frameCount, rot: rotation }));
-      } catch (e) {
-        log(T("log.mp4fail", { msg: e.message }));
-        source = null;
-      }
-    }
-    if (!source) {
-      srcW = S.vw;
-      srcH = S.vh;
-      outFps = 30 / step;
-      total = Math.floor(S.duration * outFps);
-      log(T("log.seek"));
-    }
-    computeSizes(srcW, srcH);
-    S.outFps = outFps;
-    setupEditCapture(total);
-    S.edit.isMp4 = !!isMp4;
-    S.edit.rotation = rotation;
-    S.edit.step = step;
-    if (el2.editBody) el2.editBody.classList.add("hide");
-    if (el2.editEmpty) el2.editEmpty.classList.remove("hide");
-    log(T("log.sizes", { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
-    stat(T("stat.loading"));
-    await loadModel();
-    if (typeof VideoEncoder === "undefined") throw new Error("\u0627\u0644\u0645\u062A\u0635\u0641\u062D \u062F\u0647 \u0645\u0641\u064A\u0647\u0648\u0634 WebCodecs (VideoEncoder). \u0644\u0627\u0632\u0645 \u0643\u0631\u0648\u0645 \u062D\u062F\u064A\u062B.");
-    const bitrate = bitrateFor(S.outW, S.outH, outFps);
-    const srcAudio = await loadAudioTrack();
-    const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, "avc", srcAudio);
-    const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), "avc");
-    const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
-    if (!greenSink && !matteSink) throw new Error("\u0645\u0641\u064A\u0634 \u0645\u0634\u0641\u0651\u0631 \u0641\u064A\u062F\u064A\u0648 \u0645\u062A\u0627\u062D \u0641\u064A \u0627\u0644\u0645\u062A\u0635\u0641\u062D.");
-    if (!alphaSink) log(T("log.alphaUnsupported"));
-    if (greenSink) sinks.push(greenSink);
-    if (matteSink) sinks.push(matteSink);
-    if (alphaSink) sinks.push(alphaSink);
-    log(T("log.outputs", { list: sinks.map((s) => s.ext).join(" + ") }));
-    initCanvases();
-    if (el2.preview) el2.preview.classList.remove("hide");
-    el2.cutout.width = S.outW;
-    el2.cutout.height = S.outH;
-    el2.matte.width = S.outW;
-    el2.matte.height = S.outH;
-    const cutView = el2.cutout.getContext("2d"), matteView = el2.matte.getContext("2d");
-    const srcCtx = buf.srcModel.getContext("2d", { willReadFrequently: true });
-    const video = el2.src;
-    let rec = newRec();
-    const frameDur = Math.round(1e6 / outFps);
-    const wantAlpha = el2.alphaout ? el2.alphaout.checked : true;
-    for (let i = 0; i < total; i++) {
-      if (S.cancelled) {
-        log(T("log.cancelled"));
-        break;
-      }
-      const tDec = performance.now();
-      if (source) {
-        let frame = null;
-        for (let k2 = 0; k2 < step; k2++) {
-          if (frame) frame.close();
-          frame = await source.next();
-          if (!frame) break;
-        }
-        if (!frame) {
-          log(T("log.sourceEnded", { i }));
-          break;
-        }
-        drawFrame(srcCtx, frame, S.modelW, S.modelH, rotation);
-        frame.close();
-      } else {
-        await seek(video, Math.min(S.duration - 1 / 240, Math.max(1e-3, i * step / 30)));
-        srcCtx.drawImage(video, 0, 0, S.modelW, S.modelH);
-      }
-      const srcT = frameToTensor(buf.srcModel);
-      const decodeMs = performance.now() - tDec;
-      const tInf = performance.now();
-      const out = await runModel(srcT, rec);
-      const inferMs = performance.now() - tInf;
-      rec = out.rec;
-      const tEnc = performance.now();
-      writeCutout(out.fgr, out.pha);
-      writeMatte(out.pha);
-      captureAlpha();
-      writeGreen();
-      if (greenSink) greenSink.add(buf.green, i, frameDur);
-      if (matteSink) matteSink.add(buf.matte, i, frameDur);
-      if (alphaSink) alphaSink.add(buf.out, i, frameDur);
-      if (i === Math.floor(total / 2)) stillBlob = await toPngBlob(buf.out);
-      if (wantAlpha && !pngStopped) {
-        if (pngBytes > 400 * 1048576) {
-          pngStopped = true;
-          log(T("log.pngStopped"));
-        } else {
-          const b = await toPngBlob(buf.out);
-          pngEntries.push({ name: `frame_${String(i).padStart(5, "0")}.png`, blob: b });
-          pngBytes += b.size;
-        }
-      }
-      const encodeMs = performance.now() - tEnc;
-      cutView.clearRect(0, 0, S.outW, S.outH);
-      cutView.drawImage(buf.out, 0, 0);
-      matteView.drawImage(buf.matte, 0, 0);
-      S.stats.frames++;
-      S.stats.inferMs += inferMs;
-      S.stats.decodeMs += decodeMs;
-      S.stats.encodeMs += encodeMs;
-      const done = i + 1, elapsed = (performance.now() - tStart) / 1e3;
-      const fpsNow = done / elapsed, eta = fpsNow > 0 ? (total - done) / fpsNow : 0;
-      setProg(done / total);
-      S.lastStat = { kind: "progress", vars: { i: done, n: total, fps: fpsNow.toFixed(2), eta: Math.round(eta), inf: inferMs.toFixed(0), dec: decodeMs.toFixed(0), enc: encodeMs.toFixed(0) } };
-      stat(T("stat.progress", S.lastStat.vars));
-      while (greenSink && greenSink.enc.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 4));
-      if ((i & 7) === 0) await new Promise((r) => setTimeout(r, 0));
-    }
-    if (!S.cancelled) {
-      stat(T("stat.collecting"));
-      const results = [];
-      for (const s of sinks) {
-        const blob = await s.finish();
-        const name2 = s === greenSink ? `cutout_green.${s.ext}` : s === matteSink ? `matte.${s.ext}` : `cutout_alpha.${s.ext}`;
-        const labelKey = s === greenSink ? "out.green" : s === matteSink ? "out.matte" : "out.alpha";
-        results.push({ blob, name: name2, labelKey });
-      }
-      if (pngEntries.length) {
-        stat(T("stat.recording", { i: 0, n: pngEntries.length }));
-        const bitrate2 = bitrateFor(S.outW, S.outH, S.outFps);
-        const recAudio = await loadAudioBuffer();
-        const rec2 = await recordAlphaWebm(pngEntries, S.outW, S.outH, S.outFps, bitrate2, (i, n2) => {
-          stat(T("stat.recording", { i, n: n2 }));
-        }, recAudio);
-        if (rec2.error) log(T("log.alphaFailed", { msg: rec2.error }));
-        else {
-          alphaWebm = rec2;
-          results.push({ blob: rec2.blob, name: "cutout_alpha.webm", labelKey: "out.alpha" });
-          log(T("log.alphaWebm", { mb: (rec2.blob.size / 1048576).toFixed(1), mime: rec2.mime, d: rec2.drift }));
-        }
-        const zip = await makeZip(pngEntries);
-        results.push({ blob: zip, name: "frames_png.zip", labelKey: "out.zip", vars: { n: pngEntries.length } });
-      }
-      if (stillBlob) results.push({ blob: stillBlob, name: "still.png", labelKey: "out.still" });
-      S.results = results;
-      renderDownloads();
-      const playable = results.find((r) => r.name.startsWith("cutout_alpha")) || results.find((r) => r.name.startsWith("cutout_green"));
-      if (playable) el2.result.src = URL.createObjectURL(playable.blob);
-      setStage("result");
-      selectTab("result");
-      if (el2.matteFig) el2.matteFig.classList.remove("hide");
-      const totalSec = (performance.now() - tStart) / 1e3, n = Math.max(1, S.stats.frames);
-      const summary = {
-        frames: S.stats.frames,
-        seconds: +totalSec.toFixed(2),
-        fps: +(S.stats.frames / totalSec).toFixed(2),
-        inferMsPerFrame: +(S.stats.inferMs / n).toFixed(1),
-        decodeMsPerFrame: +(S.stats.decodeMs / n).toFixed(1),
-        encodeMsPerFrame: +(S.stats.encodeMs / n).toFixed(1),
-        modelInput: `${S.modelW}x${S.modelH}`,
-        output: `${S.outW}x${S.outH}`,
-        outFps: +S.outFps.toFixed(2),
-        ratio: +S.ratio.toFixed(3),
-        threads: z.wasm.numThreads,
-        decoder: source ? source.codec : "seek",
-        model: S.sessionKind,
-        step,
-        alphaVideo: !!alphaWebm,
-        alphaDrift: alphaWebm ? alphaWebm.drift : null,
-        pngFrames: pngEntries.length,
-        pngMB: +(pngBytes / 1048576).toFixed(1),
-        loadMs: +S.loadMs.toFixed(0),
-        outputs: results.map((r) => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`)
-      };
-      S.hasRendered = true;
-      updateRunButton();
-      S.lastStat = { kind: "done", vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
-      stat(T("stat.done", S.lastStat.vars));
-      log("STATS " + JSON.stringify(summary));
-      window.__lastStats = summary;
-      setProg(1);
-      if (S.edit) {
-        S.edit.frames = S.stats.frames;
-        showEditPanel();
-      }
-    }
+    await startJob();
   } catch (e) {
-    log(T("log.failed", { msg: e && e.message ? e.message : String(e) }));
-    stat(T("stat.failed", { msg: e && e.message ? e.message : String(e) }));
-    console.error(e);
-    window.__lastError = String(e && e.message ? e.message : e);
-  } finally {
-    try {
-      el2.src.pause();
-    } catch (e) {
-    }
-    if (source) source.close();
-    S.running = false;
-    updateRunButton();
-    el2.stop.disabled = true;
+    failRender(e);
+    return;
+  }
+  await runJob();
+  try {
+    el2.src.pause();
+  } catch (e) {
+  }
+}
+async function resumeRender() {
+  if (S.running) {
+    stat(T("stat.busy"));
+    return;
+  }
+  if (!JOB) {
+    stat(T("stat.nofile"));
+    return;
+  }
+  stat(T("stat.starting"));
+  await runJob();
+  try {
+    el2.src.pause();
+  } catch (e) {
   }
 }
 var DL_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>';
@@ -30106,6 +30290,32 @@ function renderMeta() {
   }
   const d = S.metaData;
   el2.meta.innerHTML = `<span>${d.w}\xD7${d.h}</span><i>\xB7</i><span>${d.dur} ${T("unit.sec")}</span><i>\xB7</i><span>${d.mb}MB</span>`;
+}
+var hasNativeSave = () => !!(window.AndroidSave && window.AndroidSave.available && window.AndroidSave.available());
+async function saveViaBridge(r) {
+  const buf2 = new Uint8Array(await r.blob.arrayBuffer());
+  const mime = r.blob.type || "application/octet-stream";
+  let res = window.AndroidSave.begin(r.name, mime);
+  if (res !== "OK") {
+    stat(T("stat.saveFail", { msg: res }));
+    return;
+  }
+  const CH = 384 * 1024;
+  for (let i = 0; i < buf2.length; i += CH) {
+    const part = buf2.subarray(i, Math.min(buf2.length, i + CH));
+    let bin = "";
+    for (let k2 = 0; k2 < part.length; k2 += 8192) bin += String.fromCharCode.apply(null, part.subarray(k2, k2 + 8192));
+    const out = window.AndroidSave.chunk(btoa(bin));
+    if (out !== "OK") {
+      window.AndroidSave.end();
+      stat(T("stat.saveFail", { msg: out }));
+      return;
+    }
+    stat(T("stat.saving", { name: r.name, p: Math.round(100 * (i + part.length) / (buf2.length || 1)) }));
+    await new Promise((res2) => setTimeout(res2, 0));
+  }
+  const done = window.AndroidSave.end();
+  stat(done === "OK" ? T("stat.saved", { name: r.name }) : T("stat.saveFail", { msg: done }));
 }
 function renderDownloads() {
   if (!S.results) return;
@@ -30125,6 +30335,12 @@ function renderDownloads() {
     a.className = "dl";
     a.href = url2;
     a.download = r.name;
+    if (hasNativeSave()) {
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        saveViaBridge(r).catch((e) => stat(T("stat.saveFail", { msg: e && e.message || String(e) })));
+      });
+    }
     const mb2 = (r.blob.size / 1048576).toFixed(1);
     const vars = Object.assign({}, r.vars || {});
     if (r.bgKey) vars.bg = T(BG_KEYS[r.bgKey]);
@@ -30720,6 +30936,7 @@ if (ED.canvas) {
   ED.canvas.addEventListener("pointerleave", end);
 }
 el2.file.addEventListener("change", async (e) => {
+  if (JOB) discardJob();
   const f = e.target.files && e.target.files[0];
   if (!f) return;
   S.file = f;
@@ -30800,7 +31017,10 @@ el2.stop.addEventListener("click", () => {
   S.cancelled = true;
   el2.stop.disabled = true;
 });
-window.__app = { S, el: el2, render, loadModel, applyModelKind, runModel };
+if (el2.resume) el2.resume.addEventListener("click", () => {
+  resumeRender().catch(failRender);
+});
+window.__app = { S, el: el2, render, resumeRender, loadModel, applyModelKind, runModel, getJob: () => JOB, discardJob };
 window.__setLr = (v) => {
   LR_TARGET = v;
 };

@@ -2,6 +2,9 @@
 <!-- No INTERNET permission on purpose: the whole tool is one HTML file inside the APK and it
      never fetches anything. If this permission ever appears here, something has gone wrong. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- API 26-28 only: saving into the public Downloads folder there needs this.
+         From API 29 the save goes through MediaStore and needs no permission at all. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
