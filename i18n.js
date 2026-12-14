@@ -82,6 +82,13 @@
       'tab.emptyResult': 'لسه مفيش نتيجة — اختار فيديو ودوس «ابدأ الرندر».',
       'tab.emptyEdit': 'غرفة التعديل بتفتح بعد أول رندر.',
       'stage.change': 'غيّر الفيديو',
+      'stat.starting': 'بدأت…',
+      'stat.busy': 'لسه بيشتغل…',
+      'stat.nofile': 'مفيش فيديو محمّل — اختار فيديو الأول.',
+      'btn.wait': 'مستني الفيديو يجهز',
+      'btn.failed': 'الفيديو مش مقروء',
+      'stat.waitVideo': 'مستني الفيديو يجهز…',
+      'stat.videoFail': 'الفيديو ده مش بيتقرأ — جرّب ملف mp4 تاني.',
       'lang.button': 'EN',
     },
     en: {
@@ -165,6 +172,13 @@
       'tab.emptyResult': 'No result yet. Pick a video and press Start render.',
       'tab.emptyEdit': 'The edit room opens after the first render.',
       'stage.change': 'Change video',
+      'stat.starting': 'Starting…',
+      'stat.busy': 'Still running…',
+      'stat.nofile': 'No video loaded. Pick one first.',
+      'btn.wait': 'Waiting for the video',
+      'btn.failed': "Video can't be read",
+      'stat.waitVideo': 'Waiting for the video to load…',
+      'stat.videoFail': "This video can't be read. Try another mp4.",
       'lang.button': 'عربي',
     }
   };

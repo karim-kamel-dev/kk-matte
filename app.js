@@ -34,7 +34,13 @@ function log(msg) {
 }
 const stat = (t) => { el.stat.textContent = t; };
 function updateRunButton() {
-  if (el.runLabel) el.runLabel.textContent = T(S.hasRendered ? 'btn.rerun' : 'btn.run');
+  // لو فيه ملف بس لسه مجهزش، الزرار بيقول هو مستني إيه بدل ما يسكت
+  const failed = !!S.loadFailed;
+  const waiting = !failed && !!S.file && (!S.ready || S.loading);
+  if (el.runLabel) {
+    el.runLabel.textContent = failed ? T('btn.failed') : waiting ? T('btn.wait') : T(S.hasRendered ? 'btn.rerun' : 'btn.run');
+  }
+  if (el.run) el.run.disabled = failed || !S.ready || S.loading || S.running;
 }
 // ---------- شاشة واحدة: التابات ومنطقة الفيديو ----------
 const TAB_BTNS = [...document.querySelectorAll('.tab')];
@@ -321,7 +327,10 @@ async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress) {
 
 // ---------- الرندر ----------
 async function render() {
-  if (S.running || !S.file) return;
+  // رد فعل ظاهر على أي دوسة، حتى لو حاجة بعد كده فشلت
+  if (S.running) { stat(T('stat.busy')); return; }
+  if (!S.file) { stat(T('stat.nofile')); return; }
+  stat(T('stat.starting'));
   S.running = true; S.cancelled = false;
   el.run.disabled = true; el.stop.disabled = false;
   setStage('rendering');
@@ -514,7 +523,7 @@ async function render() {
     try { el.src.pause(); } catch (e) { }
     if (source) source.close();
     S.running = false;
-    el.run.disabled = !S.ready;
+    updateRunButton();
     el.stop.disabled = true;
   }
 }
@@ -792,7 +801,6 @@ async function preparePreviewSource(idx) {
   const E = S.edit;
   if (!E || !S.file) return false;
   if (ED_STATE.idx === idx && ED_STATE.src) return true;
-  stat(T('edit.preparing'));
   const c = ED_STATE.src && ED_STATE.src.width === E.outW ? ED_STATE.src : document.createElement('canvas');
   c.width = E.outW; c.height = E.outH;
   const ctx = c.getContext('2d');
@@ -831,7 +839,6 @@ async function drawPreview() {
   if (!(await preparePreviewSource(idx))) return;
   ED.canvas.width = E.outW; ED.canvas.height = E.outH;
   composeTo(ED.canvas, ED_STATE.src, idx, editParams());
-  stat(T('stat.ready'));
 }
 
 function schedulePreview() {
@@ -954,12 +961,28 @@ el.file.addEventListener('change', async (e) => {
   if (!f) return;
   S.file = f;
   S.name = f.name;
+  S.ready = false;
+  S.loading = true;
+  S.loadFailed = false;
+  updateRunButton();
+  stat(T('stat.waitVideo'));
   el.pickLabel.textContent = f.name;
   el.src.src = URL.createObjectURL(f);
+  let guard = 0;
   await new Promise((res) => {
+    guard = setTimeout(res, 12000);
     if (el.src.readyState >= 1) return res();
     el.src.addEventListener('loadedmetadata', res, { once: true });
   });
+  clearTimeout(guard);
+  if (!(el.src.videoWidth > 0)) {
+    S.loading = false;
+    S.loadFailed = true;
+    updateRunButton();
+    stat(T('stat.videoFail'));
+    log(T('stat.videoFail') + ' ' + f.name);
+    return;
+  }
   S.duration = el.src.duration || 0;
   S.vw = el.src.videoWidth; S.vh = el.src.videoHeight;
   S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
@@ -974,16 +997,28 @@ el.file.addEventListener('change', async (e) => {
   }
   renderMeta();
   S.ready = true;
+  S.loading = false;
+  S.loadFailed = false;
   S.hasRendered = false;
   updateRunButton();
+  stat(T('stat.ready'));
   setStage('idle');
   if (el.matteFig) el.matteFig.classList.add('hide');
-  el.run.disabled = false;
   log(T('log.read', { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
 
 if (el.change) el.change.addEventListener('click', () => el.file.click());
-el.run.addEventListener('click', render);
+el.run.addEventListener('click', () => {
+  render().catch((e) => {
+    S.running = false;
+    updateRunButton();
+    el.stop.disabled = true;
+    const msg = (e && e.message) || String(e);
+    stat(T('stat.failed', { msg }));
+    log(T('log.failed', { msg }));
+    console.error(e);
+  });
+});
 el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled = true; });
 
 window.__app = { S, el, render, loadModel };
