@@ -94,6 +94,7 @@ const TAB_PANELS = [...document.querySelectorAll('.panel')];
 let CUR_TAB = 'result';
 function selectTab(name) {
   CUR_TAB = name;
+  document.body.classList.toggle('editing', name === 'edit');
   for (const b of TAB_BTNS) b.classList.toggle('on', b.dataset.tab === name);
   for (const p of TAB_PANELS) p.classList.toggle('tab-on', p.dataset.tab === name);
   const box = $('#panels'); if (box) box.scrollTop = 0;
@@ -1298,9 +1299,18 @@ function stampAlphas(fromIdx) {
   return frames;
 }
 
-function schedulePreview() {
+// معاينة حيّة أثناء السحب: بنرسم على طول أول مرة، وبعدها كل ~80ms، بدل ما نستنى السحب يخلص
+let ED_LAST_DRAW = 0, ED_DRAWING = false;
+function schedulePreview(immediate) {
+  const now = performance.now();
+  const wait = immediate ? 0 : Math.max(0, 80 - (now - ED_LAST_DRAW));
   clearTimeout(ED_STATE.timer);
-  ED_STATE.timer = setTimeout(() => { drawPreview().catch(() => { }); }, 120);
+  ED_STATE.timer = setTimeout(() => {
+    if (ED_DRAWING) { schedulePreview(false); return; }
+    ED_DRAWING = true;
+    ED_LAST_DRAW = performance.now();
+    drawPreview().catch(() => { }).finally(() => { ED_DRAWING = false; });
+  }, wait);
 }
 
 function showEditPanel() {

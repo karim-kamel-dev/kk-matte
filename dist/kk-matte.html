@@ -197,9 +197,19 @@
 
   /* غرفة التعديل */
   .hint{margin-top:6px;font-size:12.5px;color:var(--ink-3);line-height:1.5}
-  .editprev{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;display:flex;justify-content:center}
-  .editprev{position:relative}
-  .editprev canvas{width:auto;height:100%;max-height:120px;display:block;touch-action:none}
+  /* المعاينة بتفضل مثبتة فوق وهو بينزل على الأدوات، عشان يشوف الفرق وهو بيعدّل.
+     الشريط كله معتم وواقف فوق المحتوى، وفيه خط فاصل وظل عشان يبان إن اللي تحته بيتحرك. */
+  .editpin{position:sticky;top:-12px;z-index:8;background:#060606;
+    padding:12px 0 12px;margin:0 0 4px;border-bottom:1px solid var(--line-strong);
+    box-shadow:0 14px 22px rgba(0,0,0,.94)}
+  /* والسكرول بيقف عند أول صف بدل ما يقطعه في نصه */
+  body.editing #panels{scroll-snap-type:y proximity;scroll-padding-top:206px}
+  body.editing #editBody .rng, body.editing #editBody .brushbar,
+  body.editing #editBody .field, body.editing #editBody .apply{scroll-snap-align:start}
+  .editprev{margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;display:flex;justify-content:center}
+  .editprev canvas{width:auto;height:100%;max-height:170px;display:block;touch-action:none}
+  /* في تاب التعديل الشاشة الكبيرة مش محتاجة تفضل واخدة نص الشاشة — المعاينة المثبتة كفاية */
+  body.editing #previewPanel, body.editing #resultView, body.editing .stagefoot{display:none!important}
   .editprev.brush canvas{max-height:210px}
   .brushbar{display:flex;gap:8px;margin-top:14px}
   .brushbar button{flex:1;height:40px;border-radius:12px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:13.5px}
@@ -325,7 +335,7 @@
       <p class="hint" data-i18n="edit.hint">التعديل بيشتغل على الماسك المحفوظ، من غير ما يعيد الموديل.</p>
       <div class="empty" id="editEmpty" data-i18n="tab.emptyEdit">غرفة التعديل بتفتح بعد أول رندر.</div>
       <div id="editBody" class="hide">
-        <div class="editprev"><canvas id="edCanvas"></canvas></div>
+        <div class="editpin"><div class="editprev"><canvas id="edCanvas"></canvas></div></div>
 
         <div class="brushbar" id="edBrushBar">
           <button type="button" data-mode="off" class="on" data-i18n="edit.brushOff">من غير فرشاة</button>
@@ -29368,6 +29378,7 @@ var TAB_PANELS = [...document.querySelectorAll(".panel")];
 var CUR_TAB = "result";
 function selectTab(name2) {
   CUR_TAB = name2;
+  document.body.classList.toggle("editing", name2 === "edit");
   for (const b of TAB_BTNS) b.classList.toggle("on", b.dataset.tab === name2);
   for (const p of TAB_PANELS) p.classList.toggle("tab-on", p.dataset.tab === name2);
   const box2 = $("#panels");
@@ -30744,12 +30755,24 @@ function stampAlphas(fromIdx) {
   }
   return frames;
 }
-function schedulePreview() {
+var ED_LAST_DRAW = 0;
+var ED_DRAWING = false;
+function schedulePreview(immediate) {
+  const now = performance.now();
+  const wait = immediate ? 0 : Math.max(0, 80 - (now - ED_LAST_DRAW));
   clearTimeout(ED_STATE.timer);
   ED_STATE.timer = setTimeout(() => {
+    if (ED_DRAWING) {
+      schedulePreview(false);
+      return;
+    }
+    ED_DRAWING = true;
+    ED_LAST_DRAW = performance.now();
     drawPreview().catch(() => {
+    }).finally(() => {
+      ED_DRAWING = false;
     });
-  }, 120);
+  }, wait);
 }
 function showEditPanel() {
   const E = S.edit;
