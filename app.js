@@ -993,3 +993,4 @@ updateRunButton();
 setStage('idle');
 selectTab('result');
 log(T('log.ready'));
+log('viewport ' + window.innerWidth + 'x' + window.innerHeight + ' · dpr ' + (window.devicePixelRatio || 1) + ' · bar ' + Math.round((document.querySelector('.bar') || { getBoundingClientRect: () => ({ bottom: -1 }) }).getBoundingClientRect().bottom));
