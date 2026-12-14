@@ -1,0 +1,166 @@
+// الترجمة واللغة: عربي (افتراضي) وإنجليزي، والاختيار محفوظ في المتصفح.
+(function () {
+  var DICT = {
+    ar: {
+      'app.title': 'قص الخلفية',
+      'app.sub': 'أوفلاين · الفيديو بيتعالج على جهازك',
+      'pick.cta': 'اختار فيديو',
+      'pick.hint': 'mp4 أو mov من معرض الموبايل',
+      'meta.none': 'لسه مفيش فيديو',
+      'lbl.size': 'مقاس الخرج',
+      'lbl.speed': 'السرعة',
+      'lbl.frames': 'الفريمات',
+      'opt.fast': 'سريع',
+      'opt.balanced': 'متوازن',
+      'opt.precise': 'أدق',
+      'opt.all': 'كل الفريمات',
+      'opt.half': 'نص الفريمات',
+      'lbl.alpha': 'فيديو بخلفية شفافة + تسلسل صور',
+      'cap.cutout': 'الشخصية لوحدها',
+      'cap.matte': 'الماسك',
+      'result.title': 'النتيجة',
+      'log.title': 'سجل التشغيل',
+      'btn.run': 'ابدأ الرندر',
+      'btn.stop': 'وقف',
+      'stat.ready': 'جاهز',
+      'unit.sec': 'ث',
+      'out.green': 'الشخصية على خلفية خضراء — يتركب في أي برنامج مونتاج (كروما كي)',
+      'out.matte': 'الماسك أبيض/أسود — للمراجعة أو التركيب اليدوي',
+      'out.alpha': 'فيديو بخلفية شفافة حقيقية — WebM/VP9 (كروم وبرامج كتير)',
+      'out.zip': 'تسلسل PNG بخلفية شفافة — {n} فريم',
+      'out.still': 'فريم واحد PNG بخلفية شفافة — لفحص الحدود',
+      'stat.opening': 'بفتح الفيديو…',
+      'stat.loading': 'بحمّل الموديل…',
+      'stat.collecting': 'بلمّ الملفات…',
+      'stat.recording': 'تسجيل الشفاف {i}/{n}…',
+      'stat.progress': 'فريم {i}/{n} · {fps} ف/ث · باقي ~{eta} ث\nاستنتاج {inf}ms · فك {dec}ms · ترميز {enc}ms',
+      'stat.done': 'خلص. {n} فريم في {s} ث · {fps} ف/ث',
+      'stat.failed': 'فشل: {msg}',
+      'log.loaded': 'الموديل اتحمّل في {s} ث · threads={th} simd={simd}',
+      'log.encodeError': 'خطأ ترميز: {msg}',
+      'log.alphaEncodeError': 'خطأ ترميز alpha: {msg}',
+      'log.webcodecs': 'فك بـ WebCodecs: {codec} · {w}×{h} · {fps} ف/ث · {n} فريم · دوران {rot}°',
+      'log.mp4fail': 'فك MP4 فشل ({msg}) — هرجع لطريقة الـ seek.',
+      'log.seek': 'قراءة الفريمات: seek (أبطأ).',
+      'log.sizes': 'خرج {ow}×{oh} @{fps} ف/ث · موديل {mw}×{mh} · داخلي {lr} · ratio {r} · {n} فريم',
+      'log.alphaUnsupported': 'ترميز alpha المباشر (VideoEncoder) مش مدعوم هنا، فالفيديو الشفاف بيتسجل بـ MediaRecorder من كانفس — نفس النتيجة.',
+      'log.outputs': 'الخرج: {list}',
+      'log.cancelled': 'اتوقف.',
+      'log.sourceEnded': 'خلصت فريمات المصدر عند الفريم {i}.',
+      'log.pngStopped': 'وقفت تسلسل PNG: عدّى 400MB.',
+      'log.alphaWebm': 'WebM شفاف: {mb}MB · {mime} · انحراف التوقيت {d}s',
+      'log.alphaFailed': 'الفيديو الشفاف فشل: {msg}',
+      'log.failed': 'فشل: {msg}',
+      'log.read': 'اتقرأ: {w}×{h} · {dur} ث',
+      'log.ready': 'جاهز. الموديل مش محمّل لسه.',
+      'lang.button': 'EN',
+    },
+    en: {
+      'app.title': 'Background remover',
+      'app.sub': 'Offline · your video stays on your device',
+      'pick.cta': 'Choose a video',
+      'pick.hint': 'mp4 or mov from your phone',
+      'meta.none': 'No video yet',
+      'lbl.size': 'Output size',
+      'lbl.speed': 'Speed',
+      'lbl.frames': 'Frames',
+      'opt.fast': 'Fast',
+      'opt.balanced': 'Balanced',
+      'opt.precise': 'Precise',
+      'opt.all': 'All frames',
+      'opt.half': 'Half the frames',
+      'lbl.alpha': 'Transparent video + image sequence',
+      'cap.cutout': 'Cutout',
+      'cap.matte': 'Matte',
+      'result.title': 'Result',
+      'log.title': 'Log',
+      'btn.run': 'Start render',
+      'btn.stop': 'Stop',
+      'stat.ready': 'Ready',
+      'unit.sec': 's',
+      'out.green': 'Person on green — keys in any editor',
+      'out.matte': 'Black and white matte — for checking or manual compositing',
+      'out.alpha': 'True transparent video — WebM/VP9 (Chrome and many editors)',
+      'out.zip': 'Transparent PNG sequence — {n} frames',
+      'out.still': 'One transparent PNG frame — for checking edges',
+      'stat.opening': 'Opening the video…',
+      'stat.loading': 'Loading the model…',
+      'stat.collecting': 'Finishing the files…',
+      'stat.recording': 'Recording transparency {i}/{n}…',
+      'stat.progress': 'Frame {i}/{n} · {fps} fps · ~{eta}s left\nInference {inf}ms · decode {dec}ms · encode {enc}ms',
+      'stat.done': 'Done. {n} frames in {s}s · {fps} fps',
+      'stat.failed': 'Failed: {msg}',
+      'log.loaded': 'Model loaded in {s}s · threads={th} simd={simd}',
+      'log.encodeError': 'Encoder error: {msg}',
+      'log.alphaEncodeError': 'Alpha encoder error: {msg}',
+      'log.webcodecs': 'Decoded with WebCodecs: {codec} · {w}×{h} · {fps} fps · {n} frames · rotation {rot}°',
+      'log.mp4fail': 'MP4 decode failed ({msg}) — falling back to seeking.',
+      'log.seek': 'Reading frames by seeking (slower).',
+      'log.sizes': 'Output {ow}×{oh} @{fps} fps · model {mw}×{mh} · internal {lr} · ratio {r} · {n} frames',
+      'log.alphaUnsupported': 'Direct alpha encoding (VideoEncoder) is not supported here, so the transparent video is recorded with MediaRecorder from a canvas — same result.',
+      'log.outputs': 'Outputs: {list}',
+      'log.cancelled': 'Stopped.',
+      'log.sourceEnded': 'The source ran out of frames at frame {i}.',
+      'log.pngStopped': 'PNG sequence stopped: it passed 400MB.',
+      'log.alphaWebm': 'Transparent WebM: {mb}MB · {mime} · timing drift {d}s',
+      'log.alphaFailed': 'Transparent video failed: {msg}',
+      'log.failed': 'Failed: {msg}',
+      'log.read': 'Loaded: {w}×{h} · {dur}s',
+      'log.ready': 'Ready. The model is not loaded yet.',
+      'lang.button': 'عربي',
+    }
+  };
+
+  var KEY = 'kk-matte-lang';
+
+  function stored() {
+    try {
+      var v = localStorage.getItem(KEY);
+      return v === 'en' ? 'en' : 'ar';
+    } catch (e) { return 'ar'; }
+  }
+
+  window.__lang = stored();
+
+  window.t = function (key, vars) {
+    var table = DICT[window.__lang] || DICT.ar;
+    var s = table[key];
+    if (s === undefined) s = DICT.ar[key];
+    if (s === undefined) return key;
+    if (vars) {
+      s = s.replace(/\{(\w+)\}/g, function (m, k) {
+        return vars[k] === undefined ? m : String(vars[k]);
+      });
+    }
+    return s;
+  };
+
+  window.applyLang = function (lang) {
+    window.__lang = lang === 'en' ? 'en' : 'ar';
+    try { localStorage.setItem(KEY, window.__lang); } catch (e) { }
+    var html = document.documentElement;
+    html.lang = window.__lang;
+    html.dir = window.__lang === 'ar' ? 'rtl' : 'ltr';
+    document.title = window.t('app.title');
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].textContent = window.t(nodes[i].getAttribute('data-i18n'));
+    }
+    var btn = document.getElementById('langBtn');
+    if (btn) {
+      btn.textContent = window.t('lang.button');
+      btn.setAttribute('aria-label', window.__lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية');
+    }
+    if (typeof window.__onLangChange === 'function') window.__onLangChange();
+  };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.getElementById('langBtn');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        window.applyLang(window.__lang === 'ar' ? 'en' : 'ar');
+      });
+    }
+    window.applyLang(window.__lang);
+  });
+})();

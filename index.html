@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>قص الخلفية — أوفلاين</title>
+<link rel="stylesheet" href="./fonts.css">
 <style>
   :root{
     --bg:#000;
@@ -22,18 +23,26 @@
   html,body{background:var(--bg)}
   body{
     margin:0;color:var(--ink-2);
-    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:16px;line-height:1.6;
     padding:22px 16px 168px;
     padding-bottom:calc(168px + env(safe-area-inset-bottom));
     -webkit-font-smoothing:antialiased;
   }
   h1,h2{margin:0;color:var(--ink);font-weight:600;letter-spacing:-.01em}
   h1{font-size:21px}
-  h2{font-size:15px;color:var(--ink-2);font-weight:600;letter-spacing:.02em;text-transform:none}
+  h2{font-size:15px;color:var(--ink-2);font-weight:600}
   p{margin:0}
 
-  .head{margin-bottom:22px}
-  .head .sub{margin-top:6px;font-size:13px;color:var(--ink-3);letter-spacing:.01em}
+  .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:22px}
+  .head .titles{min-width:0}
+  .head .sub{margin-top:6px;font-size:13px;color:var(--ink-3)}
+  .lang{
+    flex:0 0 auto;height:34px;padding:0 13px;border-radius:99px;
+    background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);
+    font:inherit;font-size:12.5px;font-weight:500;letter-spacing:.02em;cursor:pointer;
+  }
+  .lang:active{background:rgba(255,255,255,.05)}
 
   .card{
     background:var(--card);border:1px solid var(--line);
@@ -41,7 +50,6 @@
     backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   }
 
-  /* اختيار الملف */
   .file{display:block;cursor:pointer;text-align:center;padding:26px 14px;border:1px dashed var(--line-strong);border-radius:14px;transition:border-color .18s ease,background .18s ease}
   .file:active{background:rgba(255,255,255,.03)}
   .file input{display:none}
@@ -52,7 +60,6 @@
   .meta span{direction:ltr;unicode-bidi:isolate}
   .meta i{font-style:normal;color:rgba(255,255,255,.22)}
 
-  /* الإعدادات */
   .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .field{display:block}
   .field.wide{grid-column:1 / -1}
@@ -61,10 +68,12 @@
     width:100%;appearance:none;-webkit-appearance:none;
     background:transparent;color:var(--ink);font:inherit;font-size:15px;
     border:1px solid var(--line-strong);border-radius:12px;
-    padding:13px 14px;padding-left:38px;
+    padding:13px 14px;
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.45)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
-    background-repeat:no-repeat;background-position:14px center;
+    background-repeat:no-repeat;
   }
+  html[dir="rtl"] select{padding-left:38px;background-position:14px center}
+  html[dir="ltr"] select{padding-right:38px;background-position:right 14px center}
   select:focus-visible{outline:none;border-color:var(--accent)}
   .check{display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line);cursor:pointer}
   .check input{
@@ -79,7 +88,6 @@
   }
   .check span{font-size:14px;color:var(--ink-2);line-height:1.45}
 
-  /* المعاينة */
   .preview{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
   .preview figure{margin:0}
   .stage{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;aspect-ratio:9/16}
@@ -91,7 +99,6 @@
     background-size:20px 20px;background-position:0 0,10px 10px}
   figcaption{margin-top:9px;font-size:12px;color:var(--ink-3);text-align:center}
 
-  /* النتيجة */
   video#result{width:100%;max-height:54vh;object-fit:contain;border-radius:14px;border:1px solid var(--line);display:block;background-color:#000;
     background-image:
       linear-gradient(45deg,rgba(255,255,255,.06) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.06) 75%),
@@ -107,10 +114,9 @@
   a.dl .ico{flex:0 0 auto;width:19px;height:19px;color:var(--accent)}
   a.dl .txt{display:block;min-width:0}
   a.dl .dl-label{display:block;color:var(--ink);font-size:14.5px;line-height:1.4}
-  a.dl .dl-meta{display:block;margin-top:3px;font-size:11.5px;color:var(--ink-3);direction:ltr;text-align:right;
+  a.dl .dl-meta{display:block;margin-top:3px;font-size:11.5px;color:var(--ink-3);direction:ltr;text-align:start;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.01em}
 
-  /* السجل */
   details.logbox{padding:0;overflow:hidden}
   details.logbox > summary{
     list-style:none;cursor:pointer;padding:16px 18px;color:var(--ink-3);font-size:13px;
@@ -118,11 +124,12 @@
   }
   details.logbox > summary::-webkit-details-marker{display:none}
   details.logbox > summary::after{content:"";width:8px;height:8px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:rotate(45deg);transition:transform .2s ease;margin-top:-3px}
+  html[dir="ltr"] details.logbox > summary::after{transform:rotate(-45deg)}
   details[open].logbox > summary::after{transform:rotate(-135deg);margin-top:3px}
+  html[dir="ltr"] details[open].logbox > summary::after{transform:rotate(135deg)}
   .log{font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-3);white-space:pre-wrap;
     direction:ltr;text-align:left;max-height:180px;overflow:auto;padding:0 18px 18px;word-break:break-word}
 
-  /* شريط التشغيل */
   .bar{
     position:fixed;left:0;right:0;bottom:0;z-index:20;
     background:rgba(0,0,0,.78);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
@@ -131,13 +138,14 @@
   }
   .track{height:2px;border-radius:2px;background:rgba(255,255,255,.10);overflow:hidden}
   .track > i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s linear}
-  .stat{margin:10px 0 11px;font-size:12px;color:var(--ink-3);direction:ltr;text-align:right;
-    font-variant-numeric:tabular-nums;white-space:pre-line;min-height:34px}
+  .stat{margin:10px 0 11px;font-size:12px;color:var(--ink-3);
+    font-variant-numeric:tabular-nums;white-space:pre-line;min-height:34px;direction:ltr;text-align:start}
+  html[dir="rtl"] .stat{text-align:right}
   .actions{display:flex;gap:10px}
   button{font:inherit;border-radius:13px;border:1px solid transparent;cursor:pointer}
   .primary{
     flex:1;height:52px;display:flex;align-items:center;justify-content:center;gap:9px;
-    background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15.5px;letter-spacing:.01em;
+    background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15.5px;
   }
   .primary:disabled{background:rgba(255,255,255,.055);color:rgba(255,255,255,.34);border-color:var(--line)}
   .primary .ico{width:15px;height:15px}
@@ -150,8 +158,11 @@
 <body>
 
 <header class="head">
-  <h1>قص الخلفية</h1>
-  <p class="sub">أوفلاين · الفيديو بيتعالج على جهازك</p>
+  <div class="titles">
+    <h1 data-i18n="app.title">قص الخلفية</h1>
+    <p class="sub" data-i18n="app.sub">أوفلاين · الفيديو بيتعالج على جهازك</p>
+  </div>
+  <button class="lang" id="langBtn" type="button" aria-label="Language">EN</button>
 </header>
 
 <section class="card">
@@ -160,78 +171,80 @@
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <rect x="2" y="5" width="14" height="14" rx="2.5"/><path d="M16 10.5 22 7v10l-6-3.5"/>
     </svg>
-    <span class="pick-text" id="pickLabel">اختار فيديو</span>
-    <span class="pick-hint">mp4 أو mov من معرض الموبايل</span>
+    <span class="pick-text" id="pickLabel" data-i18n="pick.cta">اختار فيديو</span>
+    <span class="pick-hint" data-i18n="pick.hint">mp4 أو mov من معرض الموبايل</span>
   </label>
-  <div class="meta" id="meta">لسه مفيش فيديو</div>
+  <div class="meta" id="meta" data-i18n="meta.none">لسه مفيش فيديو</div>
 </section>
 
 <section class="card">
   <div class="fields">
     <label class="field">
-      <span>مقاس الخرج</span>
+      <span data-i18n="lbl.size">مقاس الخرج</span>
       <select id="size">
         <option value="720">720</option>
         <option value="1080" selected>1080</option>
       </select>
     </label>
     <label class="field">
-      <span>السرعة</span>
+      <span data-i18n="lbl.speed">السرعة</span>
       <select id="speed">
-        <option value="256">سريع</option>
-        <option value="320" selected>متوازن</option>
-        <option value="400">أدق</option>
+        <option value="256" data-i18n="opt.fast">سريع</option>
+        <option value="320" selected data-i18n="opt.balanced">متوازن</option>
+        <option value="400" data-i18n="opt.precise">أدق</option>
       </select>
     </label>
     <label class="field wide">
-      <span>الفريمات</span>
+      <span data-i18n="lbl.frames">الفريمات</span>
       <select id="step">
-        <option value="1" selected>كل الفريمات</option>
-        <option value="2">نص الفريمات</option>
+        <option value="1" selected data-i18n="opt.all">كل الفريمات</option>
+        <option value="2" data-i18n="opt.half">نص الفريمات</option>
       </select>
     </label>
   </div>
   <label class="check">
     <input type="checkbox" id="alphaout" checked>
-    <span>فيديو بخلفية شفافة + تسلسل صور</span>
+    <span data-i18n="lbl.alpha">فيديو بخلفية شفافة + تسلسل صور</span>
   </label>
 </section>
 
 <section class="preview hide" id="previewPanel">
   <figure>
     <div class="stage"><canvas id="cutout"></canvas></div>
-    <figcaption>الشخصية لوحدها</figcaption>
+    <figcaption data-i18n="cap.cutout">الشخصية لوحدها</figcaption>
   </figure>
   <figure>
     <div class="stage"><canvas id="matte"></canvas></div>
-    <figcaption>الماسك</figcaption>
+    <figcaption data-i18n="cap.matte">الماسك</figcaption>
   </figure>
 </section>
 
 <section class="card hide" id="resultPanel">
-  <h2>النتيجة</h2>
+  <h2 data-i18n="result.title">النتيجة</h2>
   <video id="result" controls playsinline loop style="margin-top:12px"></video>
   <div id="downloads"></div>
 </section>
 
 <details class="card logbox">
-  <summary>سجل التشغيل</summary>
+  <summary data-i18n="log.title">سجل التشغيل</summary>
   <div class="log" id="log"></div>
 </details>
 
 <div class="bar">
   <div class="track"><i id="prog"></i></div>
-  <div class="stat" id="stat">جاهز</div>
+  <div class="stat" id="stat" data-i18n="stat.ready">جاهز</div>
   <div class="actions">
     <button class="primary" id="run" disabled>
       <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-      ابدأ الرندر
+      <span data-i18n="btn.run">ابدأ الرندر</span>
     </button>
-    <button class="ghost" id="stop" disabled>وقف</button>
+    <button class="ghost" id="stop" disabled data-i18n="btn.stop">وقف</button>
   </div>
 </div>
 
 <video id="src" playsinline muted preload="auto" style="position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+
+<script src="./i18n.js"></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

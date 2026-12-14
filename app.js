@@ -8,6 +8,7 @@ import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from './vendor/mp4-
 import { Mp4FrameSource, hasWebCodecs, drawFrame } from './decode.js';
 
 const $ = (s) => document.querySelector(s);
+const T = (k, v) => (window.t ? window.t(k, v) : k);
 const el = {
   file: $('#file'), pickLabel: $('#pickLabel'), meta: $('#meta'),
   size: $('#size'), speed: $('#speed'), step: $('#step'), alphaout: $('#alphaout'),
@@ -57,7 +58,7 @@ async function loadModel() {
     executionProviders: ['wasm'], graphOptimizationLevel: 'all',
   });
   S.loadMs = performance.now() - t0;
-  log(`الموديل اتحمّل في ${(S.loadMs / 1000).toFixed(1)} ث · threads=${ort.env.wasm.numThreads} simd=${ort.env.wasm.simd}`);
+  log(T('log.loaded', { s: (S.loadMs / 1000).toFixed(1), th: ort.env.wasm.numThreads, simd: ort.env.wasm.simd }));
   return S.session;
 }
 const zero = () => new ort.Tensor('float32', new Float32Array(1), [1, 1, 1, 1]);
@@ -165,13 +166,13 @@ async function makeSink(w, h, fps, bitrate, prefer) {
   if (kind === 'avc') {
     target = new Mp4Target();
     mux = new Mp4Muxer({ target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
-    enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log('خطأ ترميز: ' + e.message) });
+    enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log(T('log.encodeError', { msg: e.message })) });
     enc.configure({ codec: avc, width: w, height: h, bitrate, framerate: fps });
     ext = 'mp4'; mime = 'video/mp4';
   } else {
     target = new WebmTarget();
     mux = new WebmMuxer({ target, video: { codec: vp9.startsWith('vp09') ? 'V_VP9' : 'V_VP8', width: w, height: h, frameRate: fps } });
-    enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log('خطأ ترميز: ' + e.message) });
+    enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log(T('log.encodeError', { msg: e.message })) });
     enc.configure({ codec: vp9, width: w, height: h, bitrate, framerate: fps });
     ext = 'webm'; mime = 'video/webm';
   }
@@ -193,7 +194,7 @@ async function makeAlphaSink(w, h, fps, bitrate) {
   if (!ok) return null;
   const target = new WebmTarget();
   const mux = new WebmMuxer({ target, video: { codec: 'V_VP9', width: w, height: h, frameRate: fps, alpha: true } });
-  const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log('خطأ ترميز alpha: ' + e.message) });
+  const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log(T('log.alphaEncodeError', { msg: e.message })) });
   enc.configure(cfg);
   return {
     enc, ext: 'webm', mime: 'video/webm',
@@ -298,7 +299,7 @@ async function render() {
 
   try {
     const step = Math.max(1, Number(el.step.value) || 1);
-    stat('بفتح الفيديو…');
+    stat(T('stat.opening'));
 
     // مصدر الفريمات: WebCodecs لو الملف mp4/mov، وإلا seek
     let srcW, srcH, rotation = 0, total, outFps;
@@ -309,9 +310,9 @@ async function render() {
         srcW = source.displayW; srcH = source.displayH; rotation = source.rotation;
         outFps = Math.max(1, source.fps / step);
         total = Math.floor(source.frameCount / step);
-        log(`فك بـ WebCodecs: ${source.codec} · ${srcW}×${srcH} · ${source.fps.toFixed(2)} ف/ث · ${source.frameCount} فريم · دوران ${rotation}°`);
+        log(T('log.webcodecs', { codec: source.codec, w: srcW, h: srcH, fps: source.fps.toFixed(2), n: source.frameCount, rot: rotation }));
       } catch (e) {
-        log('فك MP4 فشل (' + e.message + ') — هرجع لطريقة الـ seek.');
+        log(T('log.mp4fail', { msg: e.message }));
         source = null;
       }
     }
@@ -319,14 +320,14 @@ async function render() {
       srcW = S.vw; srcH = S.vh;
       outFps = 30 / step;
       total = Math.floor(S.duration * outFps);
-      log('قراءة الفريمات: seek (أبطأ).');
+      log(T('log.seek'));
     }
 
     computeSizes(srcW, srcH);
     S.outFps = outFps;
-    log(`خرج ${S.outW}×${S.outH} @${outFps.toFixed(2)} ف/ث · موديل ${S.modelW}×${S.modelH} · داخلي ${LR_TARGET} · ratio ${S.ratio.toFixed(3)} · ${total} فريم`);
+    log(T('log.sizes', { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
 
-    stat('بحمّل الموديل…');
+    stat(T('stat.loading'));
     await loadModel();
     if (typeof VideoEncoder === 'undefined') throw new Error('المتصفح ده مفيهوش WebCodecs (VideoEncoder). لازم كروم حديث.');
 
@@ -335,11 +336,11 @@ async function render() {
     const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), 'avc');
     const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
     if (!greenSink && !matteSink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
-    if (!alphaSink) log('ترميز alpha المباشر (VideoEncoder) مش مدعوم هنا، فالفيديو الشفاف بيتسجل بـ MediaRecorder من كانفس — نفس النتيجة.');
+    if (!alphaSink) log(T('log.alphaUnsupported'));
     if (greenSink) sinks.push(greenSink);
     if (matteSink) sinks.push(matteSink);
     if (alphaSink) sinks.push(alphaSink);
-    log(`الخرج: ${sinks.map(s => s.ext).join(' + ')}`);
+    log(T('log.outputs', { list: sinks.map(s => s.ext).join(' + ') }));
 
     initCanvases();
     if (el.preview) el.preview.classList.remove('hide');
@@ -356,7 +357,7 @@ async function render() {
     const wantAlpha = el.alphaout ? el.alphaout.checked : true;
 
     for (let i = 0; i < total; i++) {
-      if (S.cancelled) { log('اتوقف.'); break; }
+      if (S.cancelled) { log(T('log.cancelled')); break; }
 
       const tDec = performance.now();
       if (source) {
@@ -366,7 +367,7 @@ async function render() {
           frame = await source.next();
           if (!frame) break;
         }
-        if (!frame) { log(`خلصت فريمات المصدر عند الفريم ${i}.`); break; }
+        if (!frame) { log(T('log.sourceEnded', { i })); break; }
         drawFrame(srcCtx, frame, S.modelW, S.modelH, rotation);
         frame.close();
       } else {
@@ -391,7 +392,7 @@ async function render() {
       if (alphaSink) alphaSink.add(buf.out, i, frameDur);
       if (i === Math.floor(total / 2)) stillBlob = await toPngBlob(buf.out);
       if (wantAlpha && !pngStopped) {
-        if (pngBytes > 400 * 1048576) { pngStopped = true; log('وقفت تسلسل PNG: عدّى 400MB.'); }
+        if (pngBytes > 400 * 1048576) { pngStopped = true; log(T('log.pngStopped')); }
         else { const b = await toPngBlob(buf.out); pngEntries.push({ name: `frame_${String(i).padStart(5, '0')}.png`, blob: b }); pngBytes += b.size; }
       }
       const encodeMs = performance.now() - tEnc;
@@ -405,49 +406,40 @@ async function render() {
       const done = i + 1, elapsed = (performance.now() - tStart) / 1000;
       const fpsNow = done / elapsed, eta = fpsNow > 0 ? (total - done) / fpsNow : 0;
       setProg(done / total);
-      stat(`فريم ${done}/${total} · ${fpsNow.toFixed(2)} ف/ث · باقي ~${Math.round(eta)} ث\n` +
-        `استنتاج ${inferMs.toFixed(0)}ms · فك ${decodeMs.toFixed(0)}ms · ترميز ${encodeMs.toFixed(0)}ms`);
+      S.lastStat = { kind: 'progress', vars: { i: done, n: total, fps: fpsNow.toFixed(2), eta: Math.round(eta), inf: inferMs.toFixed(0), dec: decodeMs.toFixed(0), enc: encodeMs.toFixed(0) } };
+      stat(T('stat.progress', S.lastStat.vars));
       while (greenSink && greenSink.enc.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 4));
       if ((i & 7) === 0) await new Promise(r => setTimeout(r, 0));
     }
 
     if (!S.cancelled) {
-      stat('بلمّ الملفات…');
+      stat(T('stat.collecting'));
       const results = [];
       for (const s of sinks) {
         const blob = await s.finish();
         const name = s === greenSink ? `cutout_green.${s.ext}` : s === matteSink ? `matte.${s.ext}` : `cutout_alpha.${s.ext}`;
-        const label = s === greenSink ? 'الشخصية على خلفية خضراء — يتركب في أي برنامج مونتاج (كروما كي)'
-          : s === matteSink ? 'الماسك أبيض/أسود — للمراجعة أو التركيب اليدوي'
-            : 'الشخصية بخلفية شفافة حقيقية';
-        results.push({ blob, name, label });
+        const labelKey = s === greenSink ? 'out.green' : s === matteSink ? 'out.matte' : 'out.alpha';
+        results.push({ blob, name, labelKey });
       }
       if (pngEntries.length) {
-        stat('بسجّل الفيديو الشفاف…');
+        stat(T('stat.recording', { i: 0, n: pngEntries.length }));
         const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
         const rec = await recordAlphaWebm(pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n) => {
-          stat(`تسجيل الشفاف ${i}/${n}…`);
+          stat(T('stat.recording', { i, n }));
         });
-        if (rec.error) log('الفيديو الشفاف فشل: ' + rec.error);
+        if (rec.error) log(T('log.alphaFailed', { msg: rec.error }));
         else {
           alphaWebm = rec;
-          results.push({ blob: rec.blob, name: 'cutout_alpha.webm', label: 'فيديو بخلفية شفافة حقيقية — WebM/VP9 (كروم وبرامج كتير)' });
-          log(`WebM شفاف: ${(rec.blob.size / 1048576).toFixed(1)}MB · ${rec.mime} · انحراف التوقيت ${rec.drift}s`);
+          results.push({ blob: rec.blob, name: 'cutout_alpha.webm', labelKey: 'out.alpha' });
+          log(T('log.alphaWebm', { mb: (rec.blob.size / 1048576).toFixed(1), mime: rec.mime, d: rec.drift }));
         }
         const zip = await makeZip(pngEntries);
-        results.push({ blob: zip, name: 'frames_png.zip', label: `تسلسل PNG بخلفية شفافة — ${pngEntries.length} فريم` });
+        results.push({ blob: zip, name: 'frames_png.zip', labelKey: 'out.zip', vars: { n: pngEntries.length } });
       }
-      if (stillBlob) results.push({ blob: stillBlob, name: 'still.png', label: 'فريم واحد PNG بخلفية شفافة — لفحص الحدود' });
+      if (stillBlob) results.push({ blob: stillBlob, name: 'still.png', labelKey: 'out.still' });
 
-      for (const r of results) {
-        const url = URL.createObjectURL(r.blob);
-        const a = document.createElement('a');
-        a.className = 'dl'; a.href = url; a.download = r.name;
-        const mb = (r.blob.size / 1048576).toFixed(1);
-        a.innerHTML = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>'
-          + `<span class="txt"><span class="dl-label">${r.label}</span><span class="dl-meta">${r.name} · ${mb}MB</span></span>`;
-        el.downloads.appendChild(a);
-      }
+      S.results = results;
+      renderDownloads();
       const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
       if (playable) el.result.src = URL.createObjectURL(playable.blob);
       el.resultPanel.classList.remove('hide');
@@ -462,14 +454,15 @@ async function render() {
         step, alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: pngEntries.length, pngMB: +(pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
         outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
       };
-      stat(`خلص. ${summary.frames} فريم في ${summary.seconds} ث · ${summary.fps} ف/ث`);
+      S.lastStat = { kind: 'done', vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
+      stat(T('stat.done', S.lastStat.vars));
       log('STATS ' + JSON.stringify(summary));
       window.__lastStats = summary;
       setProg(1);
     }
   } catch (e) {
-    log('فشل: ' + (e && e.message ? e.message : String(e)));
-    stat('فشل: ' + (e && e.message ? e.message : String(e)));
+    log(T('log.failed', { msg: (e && e.message ? e.message : String(e)) }));
+    stat(T('stat.failed', { msg: (e && e.message ? e.message : String(e)) }));
     console.error(e);
     window.__lastError = String(e && e.message ? e.message : e);
   } finally {
@@ -480,6 +473,43 @@ async function render() {
     el.stop.disabled = true;
   }
 }
+
+// ---------- عرض مترجم ----------
+const DL_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>';
+
+function renderMeta() {
+  if (!S.metaData) { el.meta.textContent = T('meta.none'); return; }
+  const d = S.metaData;
+  el.meta.innerHTML = `<span>${d.w}×${d.h}</span><i>·</i><span>${d.dur} ${T('unit.sec')}</span><i>·</i><span>${d.mb}MB</span>`;
+}
+
+function renderDownloads() {
+  if (!S.results) return;
+  for (const u of S.objectUrls || []) { try { URL.revokeObjectURL(u); } catch (e) { } }
+  S.objectUrls = [];
+  el.downloads.innerHTML = '';
+  for (const r of S.results) {
+    const url = URL.createObjectURL(r.blob);
+    S.objectUrls.push(url);
+    const a = document.createElement('a');
+    a.className = 'dl'; a.href = url; a.download = r.name;
+    const mb = (r.blob.size / 1048576).toFixed(1);
+    const label = T(r.labelKey, r.vars || {});
+    a.innerHTML = DL_ICON + `<span class="txt"><span class="dl-label">${label}</span><span class="dl-meta">${r.name} · ${mb}MB</span></span>`;
+    el.downloads.appendChild(a);
+  }
+}
+
+window.__onLangChange = function () {
+  renderMeta();
+  renderDownloads();
+  if (S.file) el.pickLabel.textContent = S.file.name;
+  if (S.lastStat) {
+    stat(T(S.lastStat.kind === 'done' ? 'stat.done' : 'stat.progress', S.lastStat.vars));
+  } else {
+    stat(T('stat.ready'));
+  }
+};
 
 // ---------- التهيئة ----------
 el.file.addEventListener('change', async (e) => {
@@ -495,10 +525,11 @@ el.file.addEventListener('change', async (e) => {
   });
   S.duration = el.src.duration || 0;
   S.vw = el.src.videoWidth; S.vh = el.src.videoHeight;
-  el.meta.innerHTML = `<span>${S.vw}×${S.vh}</span><i>·</i><span>${S.duration.toFixed(1)} ث</span><i>·</i><span>${(f.size / 1048576).toFixed(1)}MB</span>`;
+  S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
+  renderMeta();
   S.ready = true;
   el.run.disabled = false;
-  log(`اتقرأ: ${S.vw}×${S.vh} · ${S.duration.toFixed(2)} ث`);
+  log(T('log.read', { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
 
 el.run.addEventListener('click', render);
@@ -507,4 +538,4 @@ el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled =
 window.__app = { S, el, render, loadModel };
 window.__setLr = (v) => { LR_TARGET = v; };
 window.__setSize = (v) => { el.size.value = String(v); };
-log('جاهز. الموديل مش محمّل لسه.');
+log(T('log.ready'));
