@@ -17,6 +17,7 @@ android {
     signingConfigs {
         release {
             if (System.getenv('KEYSTORE_PATH')) {
+                storeType 'PKCS12'   // الملف بيتحفظ باسم release.keystore وهو PKCS12
                 storeFile file(System.getenv('KEYSTORE_PATH'))
                 storePassword System.getenv('KEYSTORE_PASSWORD')
                 keyAlias System.getenv('KEY_ALIAS')
