@@ -513,7 +513,9 @@ function renderDownloads() {
     const a = document.createElement('a');
     a.className = 'dl'; a.href = url; a.download = r.name;
     const mb = (r.blob.size / 1048576).toFixed(1);
-    const label = T(r.labelKey, r.vars || {});
+    const vars = Object.assign({}, r.vars || {});
+    if (r.bgKey) vars.bg = T(BG_KEYS[r.bgKey]);
+    const label = T(r.labelKey, vars);
     a.innerHTML = DL_ICON + `<span class="txt"><span class="dl-label">${label}</span><span class="dl-meta">${r.name} · ${mb}MB</span></span>`;
     el.downloads.appendChild(a);
   }
@@ -612,6 +614,31 @@ function chokeLut(k) {
   return lut;
 }
 
+// تآكل (min filter) قابل للفصل: بيزوّد الماسك لجوه بنفس نصف قطر التنعيم
+function erodeAlpha(a, w, h, r) {
+  if (r < 1) return a;
+  const tmp = new Uint8Array(a.length);
+  const out = new Uint8Array(a.length);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let m = 255;
+      const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+      for (let xx = x0; xx <= x1; xx++) { const v = a[row + xx]; if (v < m) m = v; }
+      tmp[row + x] = m;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let m = 255;
+      const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+      for (let yy = y0; yy <= y1; yy++) { const v = tmp[yy * w + x]; if (v < m) m = v; }
+      out[y * w + x] = m;
+    }
+  }
+  return out;
+}
+
 // تنظيف النقط: نشيل الجزر الصغيرة ونقفل الثقوب الصغيرة
 function despeckle(a, w, h, passes) {
   let src = a;
@@ -642,8 +669,11 @@ function buildMask(frameIdx, P) {
   const a = E && E.alphas[frameIdx];
   if (!a) return null;
   const w = E.w, h = E.h;
-  const m = P.specks > 0 ? despeckle(a, w, h, P.specks) : a;
+  let m = P.specks > 0 ? despeckle(a, w, h, P.specks) : a;
   const lut = P.choke ? chokeLut(P.choke / 60) : null;
+  const rLow = P.feather > 0 ? P.feather * (w / Math.max(1, E.outW)) : 0;
+  // التقليص قبل التنعيم، والتآكل بيخلي الحد الناعم جوّه الشخصية بدل ما يسحب من الخلفية القديمة
+  if (rLow >= 1) m = erodeAlpha(m, w, h, Math.round(rLow));
   const img = E.mctx.createImageData(w, h);
   const d = img.data;
   for (let i = 0, j = 0; i < w * h; i++, j += 4) {
@@ -652,7 +682,7 @@ function buildMask(frameIdx, P) {
   }
   E.mctx.putImageData(img, 0, 0);
   if (P.feather > 0) {
-    const r = Math.max(0.5, P.feather * (w / Math.max(1, E.outW)));
+    const r = Math.max(0.5, rLow);
     E.fctx.clearRect(0, 0, w, h);
     E.fctx.filter = 'blur(' + r.toFixed(2) + 'px)';
     E.fctx.drawImage(E.mask, 0, 0);
@@ -854,7 +884,7 @@ async function applyEdits() {
       const blob = await sink.finish();
       const name = 'cutout_' + P.bg + '_edited.' + sink.ext;
       S.results = (S.results || []).filter((r) => !/_edited\./.test(r.name));
-      S.results.unshift({ blob, name, labelKey: 'out.edited', vars: { bg: T(BG_KEYS[P.bg]) } });
+      S.results.unshift({ blob, name, labelKey: 'out.edited', bgKey: P.bg });
       renderDownloads();
       el.result.src = URL.createObjectURL(blob);
       el.resultPanel.classList.remove('hide');
