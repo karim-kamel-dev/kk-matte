@@ -51,7 +51,7 @@ The same list the app's own notes keep, because finding this out after a render 
 
 1. Download the APK: [kk-matte-release.apk](https://github.com/karim-kamel-dev/kk-matte/releases/latest/download/kk-matte-release.apk) (about 25 MB).
 2. Open the file on the phone. Android will ask you to allow installs from this source for the app you opened it with. That warning is expected for any app installed outside the store.
-3. Android 8.0 (API 26) or newer. The app is a release build, signed with the same key for every release, so a newer APK installs over an older one without uninstalling first.
+3. Android 8.0 (API 26) or newer. Release APKs are signed with the same key, so a newer one installs over an older one without uninstalling first. That has been true since v2.1.0; an older build was signed with a debug key and has to be uninstalled once.
 
 There is also [a web page running the same build](https://karim-kamel-dev.github.io/kk-matte/), for trying the pipeline in desktop Chrome without installing anything. It is the test harness, not the product: the APK is the supported way to run it.
 
