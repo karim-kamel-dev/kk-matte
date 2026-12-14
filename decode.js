@@ -149,3 +149,56 @@ export function drawFrame(ctx, frame, w, h, rotation) {
   else { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); ctx.drawImage(frame, 0, 0, h, w); }
   ctx.restore();
 }
+
+// مسار الصوت من MP4: بنمرّر الحزم المضغوطة زي ما هي (AAC) بدل ما نفكها ونعيد ترميزها.
+function audioDescription(file, trackId) {
+  const trak = file.getTrackById(trackId);
+  if (!trak || !trak.mdia || !trak.mdia.minf || !trak.mdia.minf.stbl) return null;
+  for (const entry of trak.mdia.minf.stbl.stsd.entries) {
+    const esds = entry.esds;
+    if (!esds) continue;
+    const stack = [esds.esd];
+    while (stack.length) {
+      const node = stack.shift();
+      if (!node) continue;
+      if (node.data && node.data.length >= 2) return new Uint8Array(node.data);
+      if (node.descs) for (const d of node.descs) stack.push(d);
+    }
+  }
+  return null;
+}
+
+export class Mp4AudioSource {
+  constructor(file, track, samples) {
+    this.track = track;
+    this.samples = samples;
+    this.codec = track.codec;
+    this.timescale = track.timescale || 1000;
+    this.sampleRate = track.audio ? track.audio.sample_rate : 48000;
+    this.channels = track.audio ? track.audio.channel_count : 2;
+    this.duration = track.duration ? track.duration / this.timescale : 0;
+    this.description = audioDescription(file, track.id);
+  }
+
+  static async create(arrayBuffer) {
+    const file = createFile();
+    const ready = new Promise((resolve, reject) => {
+      file.onReady = (info) => {
+        const track = (info.audioTracks || [])[0];
+        if (!track) return reject(new Error('مفيش مسار صوت.'));
+        file.setExtractionOptions(track.id, null, { nbSamples: 1000000 });
+        file.start();
+        resolve(track);
+      };
+      file.onError = (e) => reject(new Error('فشل قراءة الصوت: ' + e));
+    });
+    const samples = [];
+    file.onSamples = (id, user, ss) => { for (const s of ss) samples.push(s); };
+    const buf = arrayBuffer.slice(0);
+    buf.fileStart = 0;
+    file.appendBuffer(buf);
+    file.flush();
+    const track = await ready;
+    return new Mp4AudioSource(file, track, samples);
+  }
+}

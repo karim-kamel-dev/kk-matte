@@ -5,7 +5,7 @@
 import * as ort from './vendor/ort/ort.wasm.min.mjs';
 import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from './vendor/webm-muxer.mjs';
 import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from './vendor/mp4-muxer.mjs';
-import { Mp4FrameSource, hasWebCodecs, drawFrame } from './decode.js';
+import { Mp4FrameSource, Mp4AudioSource, hasWebCodecs, drawFrame } from './decode.js';
 
 const $ = (s) => document.querySelector(s);
 const T = (k, v) => (window.t ? window.t(k, v) : k);
@@ -17,11 +17,13 @@ const el = {
   resultPanel: $('#resultPanel'), result: $('#result'), downloads: $('#downloads'),
   drop: $('#drop'), change: $('#changeBtn'), resultView: $('#resultView'), matteFig: $('#matteFig'),
   editBody: $('#editBody'), editEmpty: $('#editEmpty'), resultEmpty: $('#resultEmpty'),
+  scrub: $('#scrub'), scrubT: $('#scrubT'), scubRow: $('#scubRow'),
+  modelSeg: $('#modelSeg'), modelNote: $('#modelNote'),
   src: $('#src'),
 };
 
 const S = {
-  session: null, loadMs: 0, ready: false, running: false, cancelled: false, file: null,
+  session: null, sessionKind: null, modelKind: 'people', loadMs: 0, ready: false, running: false, cancelled: false, file: null,
   duration: 0, vw: 0, vh: 0, name: '',
   modelW: 0, modelH: 0, ratio: 0.375, outW: 0, outH: 0, outFps: 30,
   stats: { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 },
@@ -42,6 +44,39 @@ function updateRunButton() {
   }
   if (el.run) el.run.disabled = failed || !S.ready || S.loading || S.running;
 }
+// ---------- معاينة بالسكرول: فريم واحد بالموديل قبل الرندر ----------
+let scrubTimer = 0, previewBusy = false;
+async function previewAt(t) {
+  if (!S.file || S.running || previewBusy) return;
+  previewBusy = true;
+  try {
+    if (!S.modelW || !S.outW) computeSizes(S.vw, S.vh);
+    S.outFps = S.outFps || 30;
+    await loadModel();
+    await seek(el.src, Math.min(Math.max(0.001, S.duration - 1 / 240), Math.max(0, t)));
+    initCanvases();
+    const ctx = buf.srcModel.getContext('2d', { willReadFrequently: true });
+    ctx.clearRect(0, 0, S.modelW, S.modelH);
+    ctx.drawImage(el.src, 0, 0, S.modelW, S.modelH);
+    const srcT = frameToTensor(buf.srcModel);
+    const out = await runModel(srcT, newRec());
+    writeCutout(out.fgr, out.pha);
+    writeMatte(out.pha);
+    const cutView = el.cutout.getContext('2d');
+    el.cutout.width = S.outW; el.cutout.height = S.outH;
+    cutView.clearRect(0, 0, S.outW, S.outH);
+    cutView.drawImage(buf.out, 0, 0);
+    el.matte.width = S.outW; el.matte.height = S.outH;
+    el.matte.getContext('2d').drawImage(buf.matte, 0, 0);
+    if (el.preview) el.preview.classList.remove('hide');
+    if (el.resultView) el.resultView.classList.add('hide');
+    if (el.matteFig) el.matteFig.classList.remove('hide');
+    if (el.resultEmpty) el.resultEmpty.classList.add('hide');
+  } finally {
+    previewBusy = false;
+  }
+}
+
 // ---------- شاشة واحدة: التابات ومنطقة الفيديو ----------
 const TAB_BTNS = [...document.querySelectorAll('.tab')];
 const TAB_PANELS = [...document.querySelectorAll('.panel')];
@@ -59,6 +94,8 @@ function setStage(mode) {
   const has = !!S.file;
   if (el.drop) el.drop.classList.toggle('hide', has);
   if (el.change) el.change.classList.toggle('hide', !has);
+  if (el.scubRow) el.scubRow.classList.toggle('hide', !has);
+  if (has && el.scrub) { el.scrub.value = '0'; if (el.scrubT) el.scrubT.textContent = '0.0' + T('unit.sec'); }
   if (el.preview) el.preview.classList.toggle('hide', !(has && mode !== 'result'));
   if (el.resultView) el.resultView.classList.toggle('hide', !(has && mode === 'result'));
 }
@@ -74,7 +111,9 @@ function b64ToBytes(b64) {
 }
 
 async function loadModel() {
-  if (S.session) return S.session;
+  const kind = S.modelKind || 'people';
+  if (S.session && S.sessionKind === kind) return S.session;
+  if (S.session) await releaseSession(); // موديل واحد بس في الذاكرة في الوقت الواحد
   ort.env.logLevel = 'error';
   if (EMB && EMB.wasm) ort.env.wasm.wasmBinary = b64ToBytes(EMB.wasm);
   else ort.env.wasm.wasmPaths = new URL('./vendor/ort/', import.meta.url).href;
@@ -83,14 +122,103 @@ async function loadModel() {
       ? Math.max(1, Math.min(4, navigator.hardwareConcurrency - 1)) : 1;
   ort.env.wasm.simd = true;
   const t0 = performance.now();
-  const qp = new URLSearchParams(location.search).get('model');
-  const modelSrc = (EMB && EMB.model) ? b64ToBytes(EMB.model) : (qp || './models/rvm_mobilenetv3_fp32.onnx');
+  let modelSrc;
+  if (kind === 'objects') {
+    modelSrc = (EMB && EMB.model2) ? b64ToBytes(EMB.model2) : './models/u2netp.onnx';
+  } else {
+    const qp = new URLSearchParams(location.search).get('model');
+    modelSrc = (EMB && EMB.model) ? b64ToBytes(EMB.model) : (qp || './models/rvm_mobilenetv3_fp32.onnx');
+  }
   S.session = await ort.InferenceSession.create(modelSrc, {
     executionProviders: ['wasm'], graphOptimizationLevel: 'all',
   });
+  S.sessionKind = kind;
   S.loadMs = performance.now() - t0;
-  log(T('log.loaded', { s: (S.loadMs / 1000).toFixed(1), th: ort.env.wasm.numThreads, simd: ort.env.wasm.simd }));
+  log(T('log.loaded', { s: (S.loadMs / 1000).toFixed(1), th: ort.env.wasm.numThreads, simd: ort.env.wasm.simd })
+    + ' · ' + T(kind === 'objects' ? 'model.objects' : 'model.people'));
   return S.session;
+}
+
+// ---------- اختيار الموديل: أشخاص (RVM) أو أشياء وحيوانات (u2netp) ----------
+const MODEL_KEY = 'kk.model';
+function modelKindInit() {
+  let k = 'people';
+  try { if (localStorage.getItem(MODEL_KEY) === 'objects') k = 'objects'; } catch (e) { /* متصفح من غير تخزين */ }
+  applyModelKind(k, true);
+  for (const b of document.querySelectorAll('#modelSeg button')) {
+    b.addEventListener('click', async () => {
+      if (S.running) { log(T('model.busy')); return; }
+      if (b.dataset.model === S.modelKind) return;
+      await applyModelKind(b.dataset.model, false);
+    });
+  }
+}
+function applyModelKind(k, quiet) {
+  S.modelKind = k;
+  try { localStorage.setItem(MODEL_KEY, k); } catch (e) { /* متصفح من غير تخزين */ }
+  for (const b of document.querySelectorAll('#modelSeg button')) b.classList.toggle('on', b.dataset.model === k);
+  if (el.modelNote) el.modelNote.classList.toggle('hide', k !== 'objects');
+  if (!quiet) {
+    log(T('log.model', { m: T(k === 'objects' ? 'model.objects' : 'model.people') }));
+    stat(T(k === 'objects' ? 'model.statObjects' : 'model.statPeople'));
+  }
+  if (S.session && S.sessionKind !== k) releaseSession();
+  updateRunButton();
+}
+// بيفك الموديل القديم قبل تحميل التاني — من غير ما يسيب سيشِن معلّق في الذاكرة
+async function releaseSession() {
+  const s = S.session;
+  S.session = null; S.sessionKind = null;
+  try { if (s && s.release) await s.release(); } catch (e) { log('release: ' + e.message); }
+  await new Promise((r) => setTimeout(r, 60));
+}
+
+// ---------- تشغيل الموديل ----------
+// RVM بيرجّع fgr + pha وبيمشي بحالة متكررة. u2netp بيرجّع ماسك بس، فالفورجراوند هو الفريم نفسه.
+const OBJ_SIDE = 320;
+const OBJ_MEAN = [0.485, 0.456, 0.406], OBJ_STD = [0.229, 0.224, 0.225];
+let objCanvas = null;
+async function runModel(srcT, rec) {
+  if (S.sessionKind !== 'objects') {
+    const ratioT = new ort.Tensor('float32', new Float32Array([S.ratio]), [1]);
+    const out = await S.session.run({ src: srcT, r1i: rec.r1i, r2i: rec.r2i, r3i: rec.r3i, r4i: rec.r4i, downsample_ratio: ratioT });
+    return { fgr: out.fgr, pha: out.pha, rec: { r1i: out.r1o, r2i: out.r2o, r3i: out.r3o, r4i: out.r4o } };
+  }
+  if (!objCanvas) { objCanvas = document.createElement('canvas'); objCanvas.width = OBJ_SIDE; objCanvas.height = OBJ_SIDE; }
+  const g = objCanvas.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000'; g.fillRect(0, 0, OBJ_SIDE, OBJ_SIDE);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(buf.srcModel, 0, 0, S.modelW, S.modelH, 0, 0, OBJ_SIDE, OBJ_SIDE);
+  const px = g.getImageData(0, 0, OBJ_SIDE, OBJ_SIDE).data;
+  const mx = [1e-6, 1e-6, 1e-6];
+  for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) { const v = px[i + c]; if (v > mx[c]) mx[c] = v; }
+  const n = OBJ_SIDE * OBJ_SIDE;
+  const data = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const j = i * 4;
+    for (let c = 0; c < 3; c++) data[c * n + i] = (px[j + c] / mx[c] - OBJ_MEAN[c]) / OBJ_STD[c];
+  }
+  const feeds = {};
+  feeds[S.session.inputNames[0]] = new ort.Tensor('float32', data, [1, 3, OBJ_SIDE, OBJ_SIDE]);
+  const out = await S.session.run(feeds);
+  const d = out[S.session.outputNames[0]].data;
+  let mn = Infinity, mxx = -Infinity;
+  for (let i = 0; i < d.length; i++) { const v = d[i]; if (v < mn) mn = v; if (v > mxx) mxx = v; }
+  const span = (mxx - mn) || 1;
+  const img = g.createImageData(OBJ_SIDE, OBJ_SIDE);
+  for (let i = 0; i < n; i++) {
+    const v = Math.round(((d[i] - mn) / span) * 255), j = i * 4;
+    img.data[j] = img.data[j + 1] = img.data[j + 2] = v; img.data[j + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const pctx = buf.pha.getContext('2d', { willReadFrequently: true });
+  pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high';
+  pctx.clearRect(0, 0, S.modelW, S.modelH);
+  pctx.drawImage(objCanvas, 0, 0, OBJ_SIDE, OBJ_SIDE, 0, 0, S.modelW, S.modelH);
+  const ap = pctx.getImageData(0, 0, S.modelW, S.modelH).data;
+  const pha = { data: new Float32Array(S.modelW * S.modelH) };
+  for (let i = 0; i < pha.data.length; i++) pha.data[i] = ap[i * 4] / 255;
+  return { fgr: { data: srcT.data }, pha, rec };
 }
 const zero = () => new ort.Tensor('float32', new Float32Array(1), [1, 1, 1, 1]);
 const newRec = () => ({ r1i: zero(), r2i: zero(), r3i: zero(), r4i: zero() });
@@ -197,15 +325,79 @@ async function pickCodec(list, base) {
 }
 const bitrateFor = (w, h, fps) => Math.round(w * h * fps * 0.09);
 
-async function makeSink(w, h, fps, bitrate, prefer) {
+// ---------- الصوت ----------
+// بنمرّر مسار الصوت المضغوط من الملف الأصلي زي ما هو (AAC) — مفيش فك ولا إعادة ترميز،
+// فالترميز بيبقى مجاني والصوت بيطلع بنفس جودة المصدر. (Chrome مش بيدعم ترميز AAC، فالتمرير هو الحل.)
+async function loadAudioTrack() {
+  if (S.audioTrack !== undefined) return S.audioTrack;
+  if (!S.file) return null;
+  const isMp4 = /\.(mp4|mov|m4v|qt)$/i.test(S.name) || /video\/(mp4|quicktime)/.test(S.file.type);
+  if (!isMp4) { S.audioTrack = null; log(T('log.noAudio')); return null; }
+  try {
+    const src = await Mp4AudioSource.create(await S.file.arrayBuffer());
+    if (!src.samples.length) throw new Error('مفيش حزم صوت.');
+    if (!/^mp4a/.test(src.codec || '')) throw new Error('codec ' + src.codec);
+    S.audioTrack = src;
+    log(T('log.audioFound', { ch: src.channels, sr: src.sampleRate, d: src.duration.toFixed(2) }));
+  } catch (e) {
+    S.audioTrack = null;
+    log(T('log.noAudio') + ' (' + ((e && e.message) || e) + ')');
+  }
+  return S.audioTrack;
+}
+
+// الـWebM بيتسجل بـMediaRecorder، واللي بيلزمه صوت مفكوك (AudioBuffer) مش حزم مضغوطة.
+async function loadAudioBuffer() {
+  if (S.audioBuf !== undefined) return S.audioBuf;
+  if (!S.file) return null;
+  try {
+    const raw = await S.file.arrayBuffer();
+    const ac = new OfflineAudioContext(1, 1, 48000);
+    S.audioBuf = await ac.decodeAudioData(raw);
+  } catch (e) {
+    S.audioBuf = null;
+  }
+  return S.audioBuf;
+}
+
+function addAudioChunks(mux, src, t0 = 0, t1 = Infinity) {
+  const ts = src.timescale || 1000;
+  const base = Math.round(t0 * ts);
+  const span = t1 === Infinity ? Infinity : Math.round((t1 - t0) * ts);
+  let first = true, n = 0;
+  for (const smp of src.samples) {
+    const rel = smp.cts - base;
+    if (rel < -ts * 0.02) continue;
+    if (span !== Infinity && rel > span + ts * 0.02) break;
+    const chunk = new EncodedAudioChunk({
+      type: 'key',
+      timestamp: Math.round((rel * 1e6) / ts),
+      duration: Math.round((smp.duration * 1e6) / ts),
+      data: smp.data,
+    });
+    const meta = first
+      ? { decoderConfig: { codec: src.codec, sampleRate: src.sampleRate, numberOfChannels: src.channels, description: src.description } }
+      : undefined;
+    mux.addAudioChunk(chunk, meta);
+    first = false; n++;
+  }
+  return n;
+}
+
+async function makeSink(w, h, fps, bitrate, prefer, audioTrack, t0 = 0, t1 = Infinity) {
   const avc = await pickCodec(['avc1.42002A', 'avc1.420028', 'avc1.4D002A', 'avc1.640028'], { width: w, height: h, bitrate, framerate: fps });
   const vp9 = await pickCodec(['vp09.00.10.08', 'vp09.00.41.08', 'vp8'], { width: w, height: h, bitrate, framerate: fps });
   const kind = (prefer === 'avc' && avc) ? 'avc' : (vp9 ? 'vp9' : (avc ? 'avc' : null));
   if (!kind) return null;
   let enc, mux, target, ext, mime;
+  const useAudio = kind === 'avc' && !!audioTrack;
   if (kind === 'avc') {
     target = new Mp4Target();
-    mux = new Mp4Muxer({ target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
+    const cfg = { target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' };
+    if (useAudio) {
+      cfg.audio = { codec: 'aac', numberOfChannels: audioTrack.channels, sampleRate: audioTrack.sampleRate };
+    }
+    mux = new Mp4Muxer(cfg);
     enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => log(T('log.encodeError', { msg: e.message })) });
     enc.configure({ codec: avc, width: w, height: h, bitrate, framerate: fps });
     ext = 'mp4'; mime = 'video/mp4';
@@ -223,7 +415,17 @@ async function makeSink(w, h, fps, bitrate, prefer) {
       enc.encode(vf, { keyFrame: i % 60 === 0 });
       vf.close();
     },
-    async finish() { await enc.flush(); mux.finalize(); return new Blob([target.buffer], { type: mime }); },
+    async finish() {
+      await enc.flush();
+      if (useAudio) {
+        try {
+          const n = addAudioChunks(mux, audioTrack, t0, t1);
+          log(T('log.audioMuxed', { n }));
+        } catch (e) { log(T('log.audioFail', { msg: (e && e.message) || String(e) })); }
+      }
+      mux.finalize();
+      return new Blob([target.buffer], { type: mime });
+    },
   };
 }
 
@@ -284,21 +486,41 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // فيديو بخلفية شفافة: إعادة تشغيل الفريمات المحفوظة على كانفس وتسجيلها بـ MediaRecorder.
 // كروم بيسجّل قناة alpha من الكانفس (AlphaMode=1 في WebM)، وده الطريق الوحيد المتاح في المتصفح
 // لأن VideoEncoder بيرفض alpha ('Alpha encoding is not currently supported').
-async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress) {
-  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-    ? 'video/webm;codecs=vp9'
-    : (MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : null);
+async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress, audioBuf) {
+  const withAudio = !!audioBuf && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus');
+  const mime = withAudio
+    ? 'video/webm;codecs=vp9,opus'
+    : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : (MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : null));
   if (!mime) return { error: 'المتصفح مش بيدعم تسجيل WebM.' };
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d');
   const stream = canvas.captureStream(0);
   const track = stream.getVideoTracks()[0];
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+  let actx = null, anode = null;
+  if (withAudio) {
+    try {
+      actx = new AudioContext();
+      const dest = actx.createMediaStreamDestination();
+      anode = actx.createBufferSource();
+      anode.buffer = audioBuf;
+      anode.connect(dest);
+      for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
+    } catch (e) {
+      log(T('log.audioFail', { msg: (e && e.message) || String(e) }));
+      actx = null; anode = null;
+    }
+  }
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: 128000 });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
   const stopped = new Promise((r) => { rec.onstop = r; });
   rec.start();
+  if (anode) {
+    try { await actx.resume(); anode.start(); } catch (e) { log(T('log.audioFail', { msg: (e && e.message) || String(e) })); }
+  }
 
   const t0 = performance.now();
   const pending = [];
@@ -321,8 +543,10 @@ async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress) {
   await sleep(Math.max(120, 1000 / fps));
   rec.stop();
   await stopped;
+  try { if (anode) anode.stop(); } catch (e) { }
+  try { if (actx) await actx.close(); } catch (e) { }
   const drift = ((performance.now() - t0) / 1000) - frames.length / fps;
-  return { blob: new Blob(chunks, { type: 'video/webm' }), mime, drift: +drift.toFixed(2) };
+  return { blob: new Blob(chunks, { type: 'video/webm' }), mime, drift: +drift.toFixed(2), audio: withAudio };
 }
 
 // ---------- الرندر ----------
@@ -380,7 +604,8 @@ async function render() {
     if (typeof VideoEncoder === 'undefined') throw new Error('المتصفح ده مفيهوش WebCodecs (VideoEncoder). لازم كروم حديث.');
 
     const bitrate = bitrateFor(S.outW, S.outH, outFps);
-    const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, 'avc');
+    const srcAudio = await loadAudioTrack();
+    const greenSink = await makeSink(S.outW, S.outH, outFps, bitrate, 'avc', srcAudio);
     const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), 'avc');
     const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
     if (!greenSink && !matteSink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
@@ -399,9 +624,7 @@ async function render() {
 
     const video = el.src;
     let rec = newRec();
-    const ratioT = new ort.Tensor('float32', new Float32Array([S.ratio]), [1]);
     const frameDur = Math.round(1e6 / outFps);
-    const session = S.session;
     const wantAlpha = el.alphaout ? el.alphaout.checked : true;
 
     for (let i = 0; i < total; i++) {
@@ -426,9 +649,9 @@ async function render() {
       const decodeMs = performance.now() - tDec;
 
       const tInf = performance.now();
-      const out = await session.run({ src: srcT, r1i: rec.r1i, r2i: rec.r2i, r3i: rec.r3i, r4i: rec.r4i, downsample_ratio: ratioT });
+      const out = await runModel(srcT, rec);
       const inferMs = performance.now() - tInf;
-      rec = { r1i: out.r1o, r2i: out.r2o, r3i: out.r3o, r4i: out.r4o };
+      rec = out.rec;
 
       const tEnc = performance.now();
       writeCutout(out.fgr, out.pha);
@@ -473,9 +696,10 @@ async function render() {
       if (pngEntries.length) {
         stat(T('stat.recording', { i: 0, n: pngEntries.length }));
         const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
+        const recAudio = await loadAudioBuffer();
         const rec = await recordAlphaWebm(pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n) => {
           stat(T('stat.recording', { i, n }));
-        });
+        }, recAudio);
         if (rec.error) log(T('log.alphaFailed', { msg: rec.error }));
         else {
           alphaWebm = rec;
@@ -501,7 +725,7 @@ async function render() {
         inferMsPerFrame: +(S.stats.inferMs / n).toFixed(1), decodeMsPerFrame: +(S.stats.decodeMs / n).toFixed(1),
         encodeMsPerFrame: +(S.stats.encodeMs / n).toFixed(1),
         modelInput: `${S.modelW}x${S.modelH}`, output: `${S.outW}x${S.outH}`, outFps: +S.outFps.toFixed(2),
-        ratio: +S.ratio.toFixed(3), threads: ort.env.wasm.numThreads, decoder: source ? source.codec : 'seek',
+        ratio: +S.ratio.toFixed(3), threads: ort.env.wasm.numThreads, decoder: source ? source.codec : 'seek', model: S.sessionKind,
         step, alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: pngEntries.length, pngMB: +(pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
         outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
       };
@@ -575,10 +799,11 @@ const ED = {
   feather: $('#edFeather'), choke: $('#edChoke'), spill: $('#edSpill'), specks: $('#edSpecks'),
   featherV: $('#edFeatherV'), chokeV: $('#edChokeV'), spillV: $('#edSpillV'), specksV: $('#edSpecksV'),
   bg: $('#edBg'), tIn: $('#edIn'), tOut: $('#edOut'),
+  brushBar: $('#edBrushBar'), brushSize: $('#edBrushSize'), brushV: $('#edBrushV'), brushApply: $('#edBrushApply'),
 };
 const BG_COLORS = { green: '#00b140', blue: '#0047bb', black: '#000000' };
 const BG_KEYS = { green: 'edit.bg.green', blue: 'edit.bg.blue', black: 'edit.bg.black' };
-const ED_STATE = { bg: 'green', idx: -1, src: null, busy: false, timer: 0 };
+const ED_STATE = { bg: 'green', idx: -1, src: null, busy: false, timer: 0, brush: 'off', strokes: [], drawing: false };
 
 function editParams() {
   return {
@@ -835,10 +1060,73 @@ async function drawPreview() {
   const E = S.edit;
   if (!E || !E.alphas.length) return;
   const { first, last } = trimRange();
-  const idx = Math.min(E.alphas.length - 1, first + Math.floor((last - first) / 2));
+  const idx = (S.scrubT
+    ? Math.max(0, Math.min(E.alphas.length - 1, Math.round(S.scrubT * E.fps)))
+    : Math.min(E.alphas.length - 1, first + Math.floor((last - first) / 2)));
   if (!(await preparePreviewSource(idx))) return;
   ED.canvas.width = E.outW; ED.canvas.height = E.outH;
   composeTo(ED.canvas, ED_STATE.src, idx, editParams());
+  redrawStrokes();
+}
+
+// ---------- فرشاة الماسك ----------
+function canvasPoint(e) {
+  const c = ED.canvas, r = c.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (c.width / Math.max(1, r.width)),
+    y: (e.clientY - r.top) * (c.height / Math.max(1, r.height)),
+  };
+}
+
+function redrawStrokes() {
+  const c = ED.canvas;
+  if (!c.width || !ED_STATE.strokes.length) return;
+  const ctx = c.getContext('2d');
+  ctx.save();
+  for (const s of ED_STATE.strokes) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = s.add ? 'rgba(255,255,255,.34)' : 'rgba(255,70,70,.34)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function currentFrameIdx() {
+  const E = S.edit;
+  if (!E) return 0;
+  const t = S.scrubT || 0;
+  return Math.max(0, Math.min(E.alphas.length - 1, Math.round(t * E.fps)));
+}
+
+function stampAlphas(fromIdx) {
+  const E = S.edit;
+  if (!E) return 0;
+  const sx = E.w / Math.max(1, E.outW), sy = E.h / Math.max(1, E.outH);
+  let frames = 0;
+  for (let f = fromIdx; f < E.alphas.length; f++) {
+    const a = E.alphas[f];
+    for (const st of ED_STATE.strokes) {
+      const cx = st.x * sx, cy = st.y * sy;
+      const r = Math.max(1, st.r * sx);
+      const r2 = r * r;
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(E.w - 1, Math.ceil(cx + r));
+      const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(E.h - 1, Math.ceil(cy + r));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx, dy = y - cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > r2) continue;
+          const t = 1 - Math.sqrt(d2) / r;
+          const v = Math.round(255 * Math.min(1, t * 1.6));
+          const i = y * E.w + x;
+          a[i] = st.add ? Math.max(a[i], v) : Math.min(a[i], 255 - v);
+        }
+      }
+    }
+    frames++;
+  }
+  return frames;
 }
 
 function schedulePreview() {
@@ -872,7 +1160,8 @@ async function applyEdits() {
   let sink = null;
   try {
     stat(T('edit.applying'));
-    sink = await makeSink(W, H, fps, bitrateFor(W, H, fps), 'avc');
+    const fullAudio = await loadAudioTrack();
+    sink = await makeSink(W, H, fps, bitrateFor(W, H, fps), 'avc', fullAudio, first / fps, last / fps);
     if (!sink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
     const dst = document.createElement('canvas'); dst.width = W; dst.height = H;
     const srcC = document.createElement('canvas'); srcC.width = W; srcC.height = H;
@@ -955,6 +1244,53 @@ ED.bg.addEventListener('click', (e) => {
 });
 ED.apply.addEventListener('click', applyEdits);
 
+if (ED.brushBar) {
+  ED.brushBar.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    ED_STATE.brush = b.dataset.mode;
+    for (const x of ED.brushBar.querySelectorAll('button')) x.classList.toggle('on', x === b);
+    const wrap = ED.canvas && ED.canvas.parentElement;
+    if (wrap) wrap.classList.toggle('brush', ED_STATE.brush !== 'off');
+    if (ED_STATE.brush === 'off' && ED_STATE.strokes.length) { ED_STATE.strokes = []; schedulePreview(); }
+  });
+}
+if (ED.brushSize) {
+  ED.brushSize.addEventListener('input', () => { if (ED.brushV) ED.brushV.textContent = ED.brushSize.value; });
+}
+if (ED.brushApply) {
+  ED.brushApply.addEventListener('click', () => {
+    if (!S.edit || !ED_STATE.strokes.length) { stat(T('edit.brushNone')); return; }
+    const from = currentFrameIdx();
+    const n = stampAlphas(from);
+    ED_STATE.strokes = [];
+    stat(T('edit.brushDone', { n }));
+    log('BRUSH from=' + from + ' frames=' + n);
+    schedulePreview();
+  });
+}
+function addStrokePoint(e) {
+  const p = canvasPoint(e);
+  const r = Math.max(3, (Number(ED.brushSize.value) || 24) / 2);
+  ED_STATE.strokes.push({ x: p.x, y: p.y, r, add: ED_STATE.brush === 'add' });
+  redrawStrokes();
+}
+if (ED.canvas) {
+  const start = (e) => {
+    if (ED_STATE.brush === 'off' || !S.edit) return;
+    ED_STATE.drawing = true;
+    addStrokePoint(e);
+    if (ED.canvas.setPointerCapture) { try { ED.canvas.setPointerCapture(e.pointerId); } catch (err) { } }
+  };
+  const move = (e) => { if (ED_STATE.drawing) addStrokePoint(e); };
+  const end = () => { ED_STATE.drawing = false; };
+  ED.canvas.addEventListener('pointerdown', start);
+  ED.canvas.addEventListener('pointermove', move);
+  ED.canvas.addEventListener('pointerup', end);
+  ED.canvas.addEventListener('pointercancel', end);
+  ED.canvas.addEventListener('pointerleave', end);
+}
+
 // ---------- التهيئة ----------
 el.file.addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
@@ -964,6 +1300,8 @@ el.file.addEventListener('change', async (e) => {
   S.ready = false;
   S.loading = true;
   S.loadFailed = false;
+  S.audioTrack = undefined;
+  S.audioBuf = undefined;
   updateRunButton();
   stat(T('stat.waitVideo'));
   el.pickLabel.textContent = f.name;
@@ -1004,9 +1342,19 @@ el.file.addEventListener('change', async (e) => {
   stat(T('stat.ready'));
   setStage('idle');
   if (el.matteFig) el.matteFig.classList.add('hide');
+  if (el.resultEmpty) el.resultEmpty.classList.remove('hide');
   log(T('log.read', { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
 
+if (el.scrub) {
+  el.scrub.addEventListener('input', () => {
+    const t = (Number(el.scrub.value) / 1000) * (S.duration || 0);
+    S.scrubT = t;
+    if (el.scrubT) el.scrubT.textContent = t.toFixed(1) + T('unit.sec');
+    clearTimeout(scrubTimer);
+    scrubTimer = setTimeout(() => { previewAt(t).catch(() => { }); }, 180);
+  });
+}
 if (el.change) el.change.addEventListener('click', () => el.file.click());
 el.run.addEventListener('click', () => {
   render().catch((e) => {
@@ -1021,9 +1369,10 @@ el.run.addEventListener('click', () => {
 });
 el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled = true; });
 
-window.__app = { S, el, render, loadModel };
+window.__app = { S, el, render, loadModel, applyModelKind, runModel };
 window.__setLr = (v) => { LR_TARGET = v; };
 window.__setQuality = (v) => { el.quality.value = String(v); };
+modelKindInit();
 updateRunButton();
 setStage('idle');
 selectTab('result');

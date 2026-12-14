@@ -14,6 +14,7 @@ const i18n = fs.readFileSync(path.join(SRC, 'i18n.js'), 'utf8');
 const fonts = fs.readFileSync(path.join(SRC, 'fonts.css'), 'utf8');
 const wasmB64 = fs.readFileSync(path.join(SRC, 'vendor/ort/ort-wasm-simd-threaded.wasm')).toString('base64');
 const modelB64 = fs.readFileSync(path.join(SRC, 'models/rvm_mobilenetv3_fp32.onnx')).toString('base64');
+const model2B64 = fs.readFileSync(path.join(SRC, 'models/u2netp.onnx')).toString('base64');
 
 const linkTag = '<link rel="stylesheet" href="./fonts.css">';
 const i18nTag = '<script src="./i18n.js"></script>';
@@ -23,7 +24,7 @@ for (const t of [linkTag, i18nTag, scriptTag]) {
 }
 
 const embedded =
-  '<script>window.__RVM_EMBEDDED={wasm:"' + wasmB64 + '",model:"' + modelB64 + '"};</script>\n' +
+  '<script>window.__RVM_EMBEDDED={wasm:"' + wasmB64 + '",model:"' + modelB64 + '",model2:"' + model2B64 + '"};</script>\n' +
   '<script>\n' + i18n + '\n</script>\n' +
   '<script type="module">\n' + bundle + '\n</script>';
 

@@ -57,6 +57,9 @@
   }
   .stageview canvas,.stageview video{height:100%;width:100%;display:block;object-fit:contain}
   .stagefoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px 0;min-height:32px}
+  .scubrow{display:flex;align-items:center;gap:10px;padding:2px 2px 0}
+  .scubrow input[type=range]{flex:1;min-width:0}
+  .scubt{flex:0 0 auto;min-width:56px;text-align:end;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;direction:ltr}
   .stagefoot .meta{margin:0;justify-content:flex-start;font-size:12.5px}
   .change{height:30px;padding:0 13px;border-radius:99px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:12.5px;flex:0 0 auto}
   .tabs{flex:0 0 auto;display:flex;gap:4px;padding:9px 16px 0;border-bottom:1px solid var(--line);margin-top:4px}
@@ -183,7 +186,12 @@
   /* غرفة التعديل */
   .hint{margin-top:6px;font-size:12.5px;color:var(--ink-3);line-height:1.5}
   .editprev{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;display:flex;justify-content:center}
-  .editprev canvas{width:auto;height:100%;max-height:120px;display:block}
+  .editprev{position:relative}
+  .editprev canvas{width:auto;height:100%;max-height:120px;display:block;touch-action:none}
+  .editprev.brush canvas{max-height:210px}
+  .brushbar{display:flex;gap:8px;margin-top:14px}
+  .brushbar button{flex:1;height:40px;border-radius:12px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:13.5px}
+  .brushbar button.on{background:rgba(0,177,64,.12);border-color:var(--accent);color:var(--accent)}
   .rng{display:block;margin-top:16px}
   .rng .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
   .rng .row span{font-size:12.5px;color:var(--ink-3)}
@@ -237,6 +245,10 @@
     <span class="meta" id="meta" data-i18n="meta.none">لسه مفيش فيديو</span>
     <button class="change hide" id="changeBtn" type="button" data-i18n="stage.change">غيّر الفيديو</button>
   </div>
+  <div class="scubrow hide" id="scubRow">
+    <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="scrub">
+    <span class="scubt" id="scrubT">0.0</span>
+  </div>
 </section>
 
 <nav class="tabs" id="tabs">
@@ -262,6 +274,14 @@
 
   <section class="panel" data-tab="quality">
     <div class="card">
+      <div class="field wide" style="margin-bottom:14px">
+        <span data-i18n="lbl.model">الموديل</span>
+        <div class="seg" id="modelSeg">
+          <button type="button" data-model="people" class="on" data-i18n="model.people">أشخاص</button>
+          <button type="button" data-model="objects" data-i18n="model.objects">أشياء وحيوانات</button>
+        </div>
+        <div class="hint hide" id="modelNote" data-i18n="model.note">موديل الأشياء أبطأ حوالي ٥ مرات وأضعف شوية في الشعر، استخدمه للحيوانات والأغراض.</div>
+      </div>
       <div class="fields">
         <label class="field wide">
           <span data-i18n="lbl.quality">الجودة</span>
@@ -294,6 +314,17 @@
       <div class="empty" id="editEmpty" data-i18n="tab.emptyEdit">غرفة التعديل بتفتح بعد أول رندر.</div>
       <div id="editBody" class="hide">
         <div class="editprev"><canvas id="edCanvas"></canvas></div>
+
+        <div class="brushbar" id="edBrushBar">
+          <button type="button" data-mode="off" class="on" data-i18n="edit.brushOff">من غير فرشاة</button>
+          <button type="button" data-mode="add" data-i18n="edit.brushAdd">أضيف</button>
+          <button type="button" data-mode="del" data-i18n="edit.brushDel">أشيل</button>
+        </div>
+        <label class="rng">
+          <span class="row"><span data-i18n="edit.brushSize">حجم الفرشاة</span><b id="edBrushV">24</b></span>
+          <input type="range" id="edBrushSize" min="6" max="80" step="2" value="24">
+        </label>
+        <button class="apply" id="edBrushApply" type="button" data-i18n="edit.brushApply">طبّق المسحة على الفريمات الجاية</button>
 
         <label class="rng">
           <span class="row"><span data-i18n="edit.feather">تنعيم الحواف</span><b id="edFeatherV">0</b></span>
