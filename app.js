@@ -917,7 +917,13 @@ async function saveViaBridge(r) {
     await new Promise((res2) => setTimeout(res2, 0));
   }
   const done = window.AndroidSave.end();
-  stat(done === 'OK' ? T('stat.saved', { name: r.name }) : T('stat.saveFail', { msg: done }));
+  if (done && String(done).indexOf('OK:') === 0) {
+    const wrote = Number(String(done).slice(3));
+    if (wrote !== buf.length) { stat(T('stat.saveFail', { msg: T('save.short', { got: wrote, want: buf.length }) })); return; }
+    stat(T('stat.saved', { name: r.name }));
+  } else {
+    stat(T('stat.saveFail', { msg: done }));
+  }
 }
 
 function renderDownloads() {

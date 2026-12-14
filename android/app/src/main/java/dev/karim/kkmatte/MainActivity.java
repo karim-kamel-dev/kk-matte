@@ -19,6 +19,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -56,6 +57,7 @@ public class MainActivity extends Activity {
     private OutputStream saveStream;
     private Uri saveUri;
     private String saveName;
+    private long saveBytes;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -140,6 +142,11 @@ public class MainActivity extends Activity {
         public String begin(String name, String mime) {
             try {
                 closeQuietly();
+                saveBytes = 0;
+                if (Build.VERSION.SDK_INT < 29
+                        && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    return "ERR مفيش إذن كتابة في التنزيلات";
+                }
                 saveName = (name == null || name.isEmpty()) ? "skreen-output" : name.replaceAll("[^A-Za-z0-9._-]", "_");
                 String type = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -166,7 +173,9 @@ public class MainActivity extends Activity {
         public String chunk(String b64) {
             try {
                 if (saveStream == null) return "ERR closed";
-                saveStream.write(Base64.decode(b64, Base64.DEFAULT));
+                byte[] b = Base64.decode(b64, Base64.DEFAULT);
+                saveStream.write(b);
+                saveBytes += b.length;
                 return "OK";
             } catch (Exception e) {
                 return "ERR " + e.getMessage();
@@ -187,11 +196,24 @@ public class MainActivity extends Activity {
                     getContentResolver().update(saveUri, v, null, null);
                     saveUri = null;
                 }
-                return "OK";
+                final String done = "OK:" + saveBytes;
+                toast("اتحفظ في التنزيلات: " + saveName);
+                return done;
             } catch (Exception e) {
-                return "ERR " + e.getMessage();
+                final String msg = "ERR " + e.getMessage();
+                toast("الحفظ فشل: " + e.getMessage());
+                return msg;
             }
         }
+    }
+
+    private void toast(final String text) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(MainActivity.this, text, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void closeQuietly() {
