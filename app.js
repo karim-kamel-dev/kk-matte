@@ -335,7 +335,7 @@ async function render() {
     const matteSink = await makeSink(S.outW, S.outH, outFps, Math.round(bitrate / 3), 'avc');
     const alphaSink = await makeAlphaSink(S.outW, S.outH, outFps, bitrate);
     if (!greenSink && !matteSink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
-    if (!alphaSink) log('المتصفح ده مش بيدعم ترميز فيديو بخلفية شفافة (alpha). الخرج الأساسي MP4 على أخضر + الماسك.');
+    if (!alphaSink) log('ترميز alpha المباشر (VideoEncoder) مش مدعوم هنا، فالفيديو الشفاف بيتسجل بـ MediaRecorder من كانفس — نفس النتيجة.');
     if (greenSink) sinks.push(greenSink);
     if (matteSink) sinks.push(matteSink);
     if (alphaSink) sinks.push(alphaSink);
