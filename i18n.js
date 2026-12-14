@@ -76,6 +76,12 @@
       'edit.done': 'خلص التعديل',
       'edit.noedit': 'لسه مفيش ماسك محفوظ — اعمل رندر الأول.',
       'out.edited': 'نسخة معدّلة على {bg}',
+      'tab.result': 'النتيجة',
+      'tab.quality': 'الجودة',
+      'tab.edit': 'التعديل',
+      'tab.emptyResult': 'لسه مفيش نتيجة — اختار فيديو ودوس «ابدأ الرندر».',
+      'tab.emptyEdit': 'غرفة التعديل بتفتح بعد أول رندر.',
+      'stage.change': 'غيّر الفيديو',
       'lang.button': 'EN',
     },
     en: {
@@ -153,6 +159,12 @@
       'edit.done': 'Edit done',
       'edit.noedit': 'No saved matte yet. Render first.',
       'out.edited': 'Edited copy on {bg}',
+      'tab.result': 'Result',
+      'tab.quality': 'Quality',
+      'tab.edit': 'Edit',
+      'tab.emptyResult': 'No result yet. Pick a video and press Start render.',
+      'tab.emptyEdit': 'The edit room opens after the first render.',
+      'stage.change': 'Change video',
       'lang.button': 'عربي',
     }
   };

@@ -15,6 +15,8 @@ const el = {
   run: $('#run'), stop: $('#stop'), prog: $('#prog'), stat: $('#stat'), log: $('#log'),
   cutout: $('#cutout'), matte: $('#matte'), preview: $('#previewPanel'),
   resultPanel: $('#resultPanel'), result: $('#result'), downloads: $('#downloads'),
+  drop: $('#drop'), change: $('#changeBtn'), resultView: $('#resultView'), matteFig: $('#matteFig'),
+  editBody: $('#editBody'), editEmpty: $('#editEmpty'), resultEmpty: $('#resultEmpty'),
   src: $('#src'),
 };
 
@@ -33,6 +35,26 @@ function log(msg) {
 const stat = (t) => { el.stat.textContent = t; };
 function updateRunButton() {
   if (el.runLabel) el.runLabel.textContent = T(S.hasRendered ? 'btn.rerun' : 'btn.run');
+}
+// ---------- شاشة واحدة: التابات ومنطقة الفيديو ----------
+const TAB_BTNS = [...document.querySelectorAll('.tab')];
+const TAB_PANELS = [...document.querySelectorAll('.panel')];
+let CUR_TAB = 'result';
+function selectTab(name) {
+  CUR_TAB = name;
+  for (const b of TAB_BTNS) b.classList.toggle('on', b.dataset.tab === name);
+  for (const p of TAB_PANELS) p.classList.toggle('tab-on', p.dataset.tab === name);
+  const box = $('#panels'); if (box) box.scrollTop = 0;
+}
+for (const b of TAB_BTNS) b.addEventListener('click', () => selectTab(b.dataset.tab));
+
+// منطقة الفيديو: اختيار / معاينة / نتيجة
+function setStage(mode) {
+  const has = !!S.file;
+  if (el.drop) el.drop.classList.toggle('hide', has);
+  if (el.change) el.change.classList.toggle('hide', !has);
+  if (el.preview) el.preview.classList.toggle('hide', !(has && mode !== 'result'));
+  if (el.resultView) el.resultView.classList.toggle('hide', !(has && mode === 'result'));
 }
 const setProg = (p) => { el.prog.style.width = Math.max(0, Math.min(1, p)) * 100 + '%'; };
 
@@ -302,8 +324,9 @@ async function render() {
   if (S.running || !S.file) return;
   S.running = true; S.cancelled = false;
   el.run.disabled = true; el.stop.disabled = false;
-  el.resultPanel.classList.add('hide');
-  el.downloads.innerHTML = '';
+  setStage('rendering');
+  selectTab('result');
+  if (el.matteFig) el.matteFig.classList.add('hide');
   S.stats = { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 };
   const tStart = performance.now();
   const sinks = [];
@@ -339,7 +362,8 @@ async function render() {
     S.outFps = outFps;
     setupEditCapture(total);
     S.edit.isMp4 = !!isMp4; S.edit.rotation = rotation; S.edit.step = step;
-    ED.panel.classList.add('hide');
+    if (el.editBody) el.editBody.classList.add('hide');
+    if (el.editEmpty) el.editEmpty.classList.remove('hide');
     log(T('log.sizes', { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
 
     stat(T('stat.loading'));
@@ -458,7 +482,9 @@ async function render() {
       renderDownloads();
       const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
       if (playable) el.result.src = URL.createObjectURL(playable.blob);
-      el.resultPanel.classList.remove('hide');
+      setStage('result');
+      selectTab('result');
+      if (el.matteFig) el.matteFig.classList.remove('hide');
 
       const totalSec = (performance.now() - tStart) / 1000, n = Math.max(1, S.stats.frames);
       const summary = {
@@ -507,6 +533,7 @@ function renderDownloads() {
   for (const u of S.objectUrls || []) { try { URL.revokeObjectURL(u); } catch (e) { } }
   S.objectUrls = [];
   el.downloads.innerHTML = '';
+  if (el.resultEmpty) el.resultEmpty.classList.toggle('hide', S.results.length > 0);
   for (const r of S.results) {
     const url = URL.createObjectURL(r.blob);
     S.objectUrls.push(url);
@@ -819,7 +846,8 @@ function showEditPanel() {
   ED.tIn.max = dur.toFixed(1); ED.tOut.max = dur.toFixed(1);
   ED.tIn.value = '0'; ED.tOut.value = dur.toFixed(1);
   editLabels();
-  ED.panel.classList.remove('hide');
+  if (el.editBody) el.editBody.classList.remove('hide');
+  if (el.editEmpty) el.editEmpty.classList.add('hide');
   schedulePreview();
 }
 
@@ -887,7 +915,8 @@ async function applyEdits() {
       S.results.unshift({ blob, name, labelKey: 'out.edited', bgKey: P.bg });
       renderDownloads();
       el.result.src = URL.createObjectURL(blob);
-      el.resultPanel.classList.remove('hide');
+      setStage('result');
+      selectTab('result');
       setProg(1);
       const secs = ((performance.now() - t0) / 1000).toFixed(1);
       stat(T('edit.done') + ' · ' + secs + T('unit.sec'));
@@ -938,12 +967,13 @@ el.file.addEventListener('change', async (e) => {
   S.ready = true;
   S.hasRendered = false;
   updateRunButton();
-  el.resultPanel.classList.add('hide');
-  el.downloads.innerHTML = '';
+  setStage('idle');
+  if (el.matteFig) el.matteFig.classList.add('hide');
   el.run.disabled = false;
   log(T('log.read', { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
 
+if (el.change) el.change.addEventListener('click', () => el.file.click());
 el.run.addEventListener('click', render);
 el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled = true; });
 
@@ -951,4 +981,6 @@ window.__app = { S, el, render, loadModel };
 window.__setLr = (v) => { LR_TARGET = v; };
 window.__setQuality = (v) => { el.quality.value = String(v); };
 updateRunButton();
+setStage('idle');
+selectTab('result');
 log(T('log.ready'));

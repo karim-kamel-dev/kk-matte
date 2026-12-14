@@ -20,13 +20,12 @@
     --r:16px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{background:var(--bg)}
+  html,body{background:var(--bg);height:100%}
   body{
     margin:0;color:var(--ink-2);
     font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     font-size:16px;line-height:1.6;
-    padding:22px 16px 168px;
-    padding-bottom:calc(168px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;overflow:hidden;
     -webkit-font-smoothing:antialiased;
   }
   h1,h2{margin:0;color:var(--ink);font-weight:600;letter-spacing:-.01em}
@@ -34,7 +33,7 @@
   h2{font-size:15px;color:var(--ink-2);font-weight:600}
   p{margin:0}
 
-  .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:22px}
+  .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0;padding:14px 16px 10px;flex:0 0 auto}
   .head .titles{min-width:0}
   .brand{display:flex;align-items:center;gap:10px;min-width:0}
   .brand .mark{flex:0 0 auto;width:30px;height:30px;display:block}
@@ -46,6 +45,26 @@
     font:inherit;font-size:12.5px;font-weight:500;letter-spacing:.02em;cursor:pointer;
   }
   .lang:active{background:rgba(255,255,255,.05)}
+
+  .stagewrap{flex:0 0 auto;padding:0 16px;position:relative}
+  .stageview{
+    height:min(27vh,240px);min-height:132px;border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;
+  }
+  .stageview canvas,.stageview video{height:100%;width:auto;max-width:100%;display:block;object-fit:contain}
+  .stagefoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px 0;min-height:32px}
+  .stagefoot .meta{margin:0;justify-content:flex-start;font-size:12.5px}
+  .change{height:30px;padding:0 13px;border-radius:99px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:12.5px;flex:0 0 auto}
+  .tabs{flex:0 0 auto;display:flex;gap:4px;padding:9px 16px 0;border-bottom:1px solid var(--line);margin-top:4px}
+  .tab{flex:1;height:38px;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--ink-3);font-size:14px;font-weight:500;border-radius:0}
+  .tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+  .panels{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 10px;-webkit-overflow-scrolling:touch}
+  .panel{display:none}
+  .panel.tab-on{display:block}
+  .empty{padding:24px 6px;text-align:center;color:var(--ink-3);font-size:13.5px;line-height:1.6}
+  .mattefig{margin:0 0 12px}
+  .stagesm{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;height:132px;display:flex;align-items:center;justify-content:center}
+  .stagesm canvas{height:100%;width:auto;display:block}
 
   .card{
     background:var(--card);border:1px solid var(--line);
@@ -102,7 +121,7 @@
     background-size:20px 20px;background-position:0 0,10px 10px}
   figcaption{margin-top:9px;font-size:12px;color:var(--ink-3);text-align:center}
 
-  video#result{width:100%;max-height:54vh;object-fit:contain;border-radius:14px;border:1px solid var(--line);display:block;background-color:#000;
+  video#result{width:auto;height:100%;max-width:100%;object-fit:contain;display:block;background-color:#000;
     background-image:
       linear-gradient(45deg,rgba(255,255,255,.06) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.06) 75%),
       linear-gradient(45deg,rgba(255,255,255,.06) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.06) 75%);
@@ -134,14 +153,14 @@
     direction:ltr;text-align:left;max-height:180px;overflow:auto;padding:0 18px 18px;word-break:break-word}
 
   .bar{
-    position:fixed;left:0;right:0;bottom:0;z-index:20;
-    background:rgba(0,0,0,.78);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    flex:0 0 auto;z-index:20;
+    background:rgba(0,0,0,.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
     border-top:1px solid var(--line);
-    padding:12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));
+    padding:10px 16px;padding-bottom:calc(10px + env(safe-area-inset-bottom));
   }
   .track{height:2px;border-radius:2px;background:rgba(255,255,255,.10);overflow:hidden}
   .track > i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s linear}
-  .stat{margin:10px 0 11px;font-size:12px;color:var(--ink-3);
+  .stat{margin:8px 0 9px;font-size:12px;color:var(--ink-3);
     font-variant-numeric:tabular-nums;white-space:pre-line;min-height:34px;direction:ltr;text-align:start}
   html[dir="rtl"] .stat{text-align:right}
   .actions{display:flex;gap:10px}
@@ -160,7 +179,7 @@
   /* غرفة التعديل */
   .hint{margin-top:6px;font-size:12.5px;color:var(--ink-3);line-height:1.5}
   .editprev{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;display:flex;justify-content:center}
-  .editprev canvas{width:auto;height:100%;max-height:46vh;display:block}
+  .editprev canvas{width:auto;height:100%;max-height:120px;display:block}
   .rng{display:block;margin-top:16px}
   .rng .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
   .rng .row span{font-size:12.5px;color:var(--ink-3)}
@@ -197,7 +216,7 @@
   <button class="lang" id="langBtn" type="button" aria-label="Language">EN</button>
 </header>
 
-<section class="card">
+<section class="stagewrap">
   <label class="file" id="drop">
     <input type="file" id="file" accept="video/*">
     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -206,96 +225,109 @@
     <span class="pick-text" id="pickLabel" data-i18n="pick.cta">اختار فيديو</span>
     <span class="pick-hint" data-i18n="pick.hint">mp4 أو mov من معرض الموبايل</span>
   </label>
-  <div class="meta" id="meta" data-i18n="meta.none">لسه مفيش فيديو</div>
-</section>
 
-<section class="card">
-  <div class="fields">
-    <label class="field wide">
-      <span data-i18n="lbl.quality">الجودة</span>
-      <select id="quality">
-        <option value="low" data-i18n="q.low">منخفضة</option>
-        <option value="med" data-i18n="q.med">متوسطة</option>
-        <option value="high" selected data-i18n="q.high">عالية</option>
-        <option value="higher" data-i18n="q.higher">أعلى</option>
-        <option value="max" data-i18n="q.max">أقصى</option>
-      </select>
-    </label>
-    <label class="field wide">
-      <span data-i18n="lbl.frames">الفريمات</span>
-      <select id="step">
-        <option value="1" selected data-i18n="opt.all">كل الفريمات</option>
-        <option value="2" data-i18n="opt.half">نص الفريمات</option>
-      </select>
-    </label>
+  <div class="stageview hide" id="previewPanel"><canvas id="cutout"></canvas></div>
+  <div class="stageview hide" id="resultView"><video id="result" controls playsinline loop></video></div>
+
+  <div class="stagefoot">
+    <span class="meta" id="meta" data-i18n="meta.none">لسه مفيش فيديو</span>
+    <button class="change hide" id="changeBtn" type="button" data-i18n="stage.change">غيّر الفيديو</button>
   </div>
-  <label class="check">
-    <input type="checkbox" id="alphaout" checked>
-    <span data-i18n="lbl.alpha">فيديو بخلفية شفافة + تسلسل صور</span>
-  </label>
 </section>
 
-<section class="preview hide" id="previewPanel">
-  <figure>
-    <div class="stage"><canvas id="cutout"></canvas></div>
-    <figcaption data-i18n="cap.cutout">الشخصية لوحدها</figcaption>
-  </figure>
-  <figure>
-    <div class="stage"><canvas id="matte"></canvas></div>
-    <figcaption data-i18n="cap.matte">الماسك</figcaption>
-  </figure>
-</section>
+<nav class="tabs" id="tabs">
+  <button class="tab on" type="button" data-tab="result" data-i18n="tab.result">النتيجة</button>
+  <button class="tab" type="button" data-tab="quality" data-i18n="tab.quality">الجودة</button>
+  <button class="tab" type="button" data-tab="edit" data-i18n="tab.edit">التعديل</button>
+</nav>
 
-<section class="card hide" id="resultPanel">
-  <h2 data-i18n="result.title">النتيجة</h2>
-  <video id="result" controls playsinline loop style="margin-top:12px"></video>
-  <div id="downloads"></div>
-</section>
+<main class="panels" id="panels">
 
-<section class="card hide" id="editPanel">
-  <h2 data-i18n="edit.title">غرفة التعديل</h2>
-  <p class="hint" data-i18n="edit.hint">التعديل بيشتغل على الماسك المحفوظ — من غير ما يعيد الموديل.</p>
+  <section class="panel tab-on" data-tab="result" id="resultPanel">
+    <div class="empty" id="resultEmpty" data-i18n="tab.emptyResult">لسه مفيش نتيجة — اختار فيديو ودوس «ابدأ الرندر».</div>
+    <div id="downloads"></div>
+    <figure class="mattefig hide" id="matteFig">
+      <div class="stagesm"><canvas id="matte"></canvas></div>
+      <figcaption data-i18n="cap.matte">الماسك</figcaption>
+    </figure>
+    <details class="card logbox">
+      <summary data-i18n="log.title">سجل التشغيل</summary>
+      <div class="log" id="log"></div>
+    </details>
+  </section>
 
-  <div class="editprev"><canvas id="edCanvas"></canvas></div>
-
-  <label class="rng">
-    <span class="row"><span data-i18n="edit.feather">تنعيم الحواف</span><b id="edFeatherV">0</b></span>
-    <input type="range" id="edFeather" min="0" max="12" step="1" value="0">
-  </label>
-  <label class="rng">
-    <span class="row"><span data-i18n="edit.choke">توسيع / تقليص الماسك</span><b id="edChokeV">0</b></span>
-    <input type="range" id="edChoke" min="-12" max="12" step="1" value="0">
-  </label>
-  <label class="rng">
-    <span class="row"><span data-i18n="edit.spill">إزالة الأخضر من الحواف</span><b id="edSpillV">0</b></span>
-    <input type="range" id="edSpill" min="0" max="100" step="5" value="0">
-  </label>
-  <label class="rng">
-    <span class="row"><span data-i18n="edit.specks">تنظيف النقط</span><b id="edSpecksV">0</b></span>
-    <input type="range" id="edSpecks" min="0" max="3" step="1" value="0">
-  </label>
-
-  <div class="field wide" style="margin-top:18px">
-    <span data-i18n="edit.bg">لون الخلفية</span>
-    <div class="seg" id="edBg">
-      <button type="button" data-bg="green" class="on" data-i18n="edit.bg.green">أخضر</button>
-      <button type="button" data-bg="blue" data-i18n="edit.bg.blue">أزرق</button>
-      <button type="button" data-bg="black" data-i18n="edit.bg.black">أسود</button>
+  <section class="panel" data-tab="quality">
+    <div class="card">
+      <div class="fields">
+        <label class="field wide">
+          <span data-i18n="lbl.quality">الجودة</span>
+          <select id="quality">
+            <option value="low" data-i18n="q.low">منخفضة</option>
+            <option value="med" data-i18n="q.med">متوسطة</option>
+            <option value="high" selected data-i18n="q.high">عالية</option>
+            <option value="higher" data-i18n="q.higher">أعلى</option>
+            <option value="max" data-i18n="q.max">أقصى</option>
+          </select>
+        </label>
+        <label class="field wide">
+          <span data-i18n="lbl.frames">الفريمات</span>
+          <select id="step">
+            <option value="1" selected data-i18n="opt.all">كل الفريمات</option>
+            <option value="2" data-i18n="opt.half">نص الفريمات</option>
+          </select>
+        </label>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="alphaout" checked>
+        <span data-i18n="lbl.alpha">فيديو بخلفية شفافة + تسلسل صور</span>
+      </label>
     </div>
-  </div>
+  </section>
 
-  <div class="fields" style="margin-top:16px">
-    <label class="field"><span data-i18n="edit.in">قص من (ث)</span><input class="num" id="edIn" type="number" min="0" step="0.1" value="0"></label>
-    <label class="field"><span data-i18n="edit.out">إلى (ث)</span><input class="num" id="edOut" type="number" min="0" step="0.1" value="0"></label>
-  </div>
+  <section class="panel" data-tab="edit" id="editPanel">
+    <div class="card">
+      <p class="hint" data-i18n="edit.hint">التعديل بيشتغل على الماسك المحفوظ، من غير ما يعيد الموديل.</p>
+      <div class="empty" id="editEmpty" data-i18n="tab.emptyEdit">غرفة التعديل بتفتح بعد أول رندر.</div>
+      <div id="editBody" class="hide">
+        <div class="editprev"><canvas id="edCanvas"></canvas></div>
 
-  <button class="apply" id="edApply" type="button" data-i18n="edit.apply">طبّق على الفيديو</button>
-</section>
+        <label class="rng">
+          <span class="row"><span data-i18n="edit.feather">تنعيم الحواف</span><b id="edFeatherV">0</b></span>
+          <input type="range" id="edFeather" min="0" max="12" step="1" value="0">
+        </label>
+        <label class="rng">
+          <span class="row"><span data-i18n="edit.choke">توسيع / تقليص الماسك</span><b id="edChokeV">0</b></span>
+          <input type="range" id="edChoke" min="-12" max="12" step="1" value="0">
+        </label>
+        <label class="rng">
+          <span class="row"><span data-i18n="edit.spill">إزالة الأخضر من الحواف</span><b id="edSpillV">0</b></span>
+          <input type="range" id="edSpill" min="0" max="100" step="5" value="0">
+        </label>
+        <label class="rng">
+          <span class="row"><span data-i18n="edit.specks">تنظيف النقط</span><b id="edSpecksV">0</b></span>
+          <input type="range" id="edSpecks" min="0" max="3" step="1" value="0">
+        </label>
 
-<details class="card logbox">
-  <summary data-i18n="log.title">سجل التشغيل</summary>
-  <div class="log" id="log"></div>
-</details>
+        <div class="field wide" style="margin-top:18px">
+          <span data-i18n="edit.bg">لون الخلفية</span>
+          <div class="seg" id="edBg">
+            <button type="button" data-bg="green" class="on" data-i18n="edit.bg.green">أخضر</button>
+            <button type="button" data-bg="blue" data-i18n="edit.bg.blue">أزرق</button>
+            <button type="button" data-bg="black" data-i18n="edit.bg.black">أسود</button>
+          </div>
+        </div>
+
+        <div class="fields" style="margin-top:16px">
+          <label class="field"><span data-i18n="edit.in">قص من (ث)</span><input class="num" id="edIn" type="number" min="0" step="0.1" value="0"></label>
+          <label class="field"><span data-i18n="edit.out">إلى (ث)</span><input class="num" id="edOut" type="number" min="0" step="0.1" value="0"></label>
+        </div>
+
+        <button class="apply" id="edApply" type="button" data-i18n="edit.apply">طبّق على الفيديو</button>
+      </div>
+    </div>
+  </section>
+
+</main>
 
 <div class="bar">
   <div class="track"><i id="prog"></i></div>
