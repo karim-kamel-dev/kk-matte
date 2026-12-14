@@ -337,6 +337,9 @@ async function render() {
 
     computeSizes(srcW, srcH);
     S.outFps = outFps;
+    setupEditCapture(total);
+    S.edit.isMp4 = !!isMp4; S.edit.rotation = rotation; S.edit.step = step;
+    ED.panel.classList.add('hide');
     log(T('log.sizes', { ow: S.outW, oh: S.outH, fps: outFps.toFixed(2), mw: S.modelW, mh: S.modelH, lr: LR_TARGET, r: S.ratio.toFixed(3), n: total }));
 
     stat(T('stat.loading'));
@@ -397,6 +400,7 @@ async function render() {
       const tEnc = performance.now();
       writeCutout(out.fgr, out.pha);
       writeMatte(out.pha);
+      captureAlpha();
       writeGreen();
 
       if (greenSink) greenSink.add(buf.green, i, frameDur);
@@ -473,6 +477,7 @@ async function render() {
       log('STATS ' + JSON.stringify(summary));
       window.__lastStats = summary;
       setProg(1);
+      if (S.edit) { S.edit.frames = S.stats.frames; showEditPanel(); }
     }
   } catch (e) {
     log(T('log.failed', { msg: (e && e.message ? e.message : String(e)) }));
@@ -525,6 +530,364 @@ window.__onLangChange = function () {
     stat(T('stat.ready'));
   }
 };
+
+// ---------- غرفة التعديل: كل التعديلات على الماسك المحفوظ، من غير إعادة الموديل ----------
+const ED = {
+  canvas: $('#edCanvas'), panel: $('#editPanel'), apply: $('#edApply'),
+  feather: $('#edFeather'), choke: $('#edChoke'), spill: $('#edSpill'), specks: $('#edSpecks'),
+  featherV: $('#edFeatherV'), chokeV: $('#edChokeV'), spillV: $('#edSpillV'), specksV: $('#edSpecksV'),
+  bg: $('#edBg'), tIn: $('#edIn'), tOut: $('#edOut'),
+};
+const BG_COLORS = { green: '#00b140', blue: '#0047bb', black: '#000000' };
+const BG_KEYS = { green: 'edit.bg.green', blue: 'edit.bg.blue', black: 'edit.bg.black' };
+const ED_STATE = { bg: 'green', idx: -1, src: null, busy: false, timer: 0 };
+
+function editParams() {
+  return {
+    feather: Number(ED.feather.value) || 0,
+    choke: Number(ED.choke.value) || 0,
+    spill: Number(ED.spill.value) || 0,
+    specks: Number(ED.specks.value) || 0,
+    bg: ED_STATE.bg,
+  };
+}
+
+function editLabels() {
+  ED.featherV.textContent = ED.feather.value;
+  ED.chokeV.textContent = (Number(ED.choke.value) > 0 ? '+' : '') + ED.choke.value;
+  ED.spillV.textContent = ED.spill.value + '%';
+  ED.specksV.textContent = ED.specks.value;
+}
+
+// تخصيص الذاكرة لمخزون الماسك: أطول ضلع بيتصغّر لحد ما المخزون يبقى تحت ٩٦ ميجا
+function setupEditCapture(total) {
+  const aspect = S.modelW / Math.max(1, S.modelH);
+  const budget = 96 * 1048576;
+  let w = 0, h = 0;
+  for (const side of [480, 400, 320, 256, 200, 160]) {
+    if (aspect >= 1) { w = side; h = Math.max(2, Math.round(side / aspect)); }
+    else { h = side; w = Math.max(2, Math.round(side * aspect)); }
+    if (w * h * total <= budget) break;
+  }
+  const mask = document.createElement('canvas'); mask.width = w; mask.height = h;
+  const maskF = document.createElement('canvas'); maskF.width = w; maskF.height = h;
+  const band = document.createElement('canvas'); band.width = w; band.height = h;
+  const person = document.createElement('canvas'); person.width = S.outW; person.height = S.outH;
+  const desat = document.createElement('canvas'); desat.width = S.outW; desat.height = S.outH;
+  S.edit = {
+    w, h, total, alphas: [], outW: S.outW, outH: S.outH, fps: S.outFps, step: +el.step.value,
+    isMp4: false, rotation: 0, mask, maskF, band, person, desat,
+    mctx: mask.getContext('2d', { willReadFrequently: true }),
+    fctx: maskF.getContext('2d'),
+    bctx: band.getContext('2d', { willReadFrequently: true }),
+    cap: document.createElement('canvas'),
+  };
+  S.edit.cap.width = w; S.edit.cap.height = h;
+  S.edit.capCtx = S.edit.cap.getContext('2d', { willReadFrequently: true });
+  ED_STATE.idx = -1; ED_STATE.src = null;
+}
+
+function captureAlpha() {
+  const E = S.edit;
+  if (!E || !E.alphas) return;
+  const ctx = E.capCtx;
+  ctx.clearRect(0, 0, E.w, E.h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(buf.pha, 0, 0, S.modelW, S.modelH, 0, 0, E.w, E.h);
+  const d = ctx.getImageData(0, 0, E.w, E.h).data;
+  const a = new Uint8Array(E.w * E.h);
+  for (let i = 0, j = 0; i < a.length; i++, j += 4) a[i] = d[j];
+  E.alphas.push(a);
+}
+
+function chokeLut(k) {
+  const lut = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    let v = i / 255;
+    if (k > 0) v = (v - k) / Math.max(1e-6, 1 - k);
+    else if (k < 0) v = v / (1 + k);
+    lut[i] = v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255);
+  }
+  return lut;
+}
+
+// تنظيف النقط: نشيل الجزر الصغيرة ونقفل الثقوب الصغيرة
+function despeckle(a, w, h, passes) {
+  let src = a;
+  let dst = new Uint8Array(a.length);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        let on = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            if (src[yy * w + xx] > 127) on++;
+          }
+        }
+        dst[i] = src[i] > 127 ? (on >= 2 ? 255 : 0) : (on >= 7 ? 255 : 0);
+      }
+    }
+    const t = dst; dst = src === a ? new Uint8Array(a.length) : src; src = t;
+  }
+  return src;
+}
+
+function buildMask(frameIdx, P) {
+  const E = S.edit;
+  const a = E && E.alphas[frameIdx];
+  if (!a) return null;
+  const w = E.w, h = E.h;
+  const m = P.specks > 0 ? despeckle(a, w, h, P.specks) : a;
+  const lut = P.choke ? chokeLut(P.choke / 60) : null;
+  const img = E.mctx.createImageData(w, h);
+  const d = img.data;
+  for (let i = 0, j = 0; i < w * h; i++, j += 4) {
+    const v = lut ? lut[m[i]] : m[i];
+    d[j] = 255; d[j + 1] = 255; d[j + 2] = 255; d[j + 3] = v;
+  }
+  E.mctx.putImageData(img, 0, 0);
+  if (P.feather > 0) {
+    const r = Math.max(0.5, P.feather * (w / Math.max(1, E.outW)));
+    E.fctx.clearRect(0, 0, w, h);
+    E.fctx.filter = 'blur(' + r.toFixed(2) + 'px)';
+    E.fctx.drawImage(E.mask, 0, 0);
+    E.fctx.filter = 'none';
+    return E.maskF;
+  }
+  return E.mask;
+}
+
+// شريط الحواف النص-شفاف: أقوى عند alpha ≈ 0.5
+function buildBand(frameIdx, P) {
+  const E = S.edit;
+  const a = E && E.alphas[frameIdx];
+  if (!a || P.spill <= 0) return null;
+  const w = E.w, h = E.h;
+  const s = P.spill / 100;
+  const img = E.bctx.createImageData(w, h);
+  const d = img.data;
+  for (let i = 0, j = 0; i < w * h; i++, j += 4) {
+    const v = a[i] / 255;
+    d[j] = 255; d[j + 1] = 255; d[j + 2] = 255;
+    d[j + 3] = Math.round(4 * v * (1 - v) * s * 255);
+  }
+  E.bctx.putImageData(img, 0, 0);
+  return E.band;
+}
+
+function composeTo(dst, srcCanvas, frameIdx, P) {
+  const E = S.edit;
+  const W = E.outW, H = E.outH;
+  const mask = buildMask(frameIdx, P);
+  if (!mask) return false;
+  const band = buildBand(frameIdx, P);
+  const pctx = E.person.getContext('2d');
+  pctx.globalCompositeOperation = 'source-over';
+  pctx.clearRect(0, 0, W, H);
+  pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high';
+  pctx.drawImage(srcCanvas, 0, 0, W, H);
+
+  if (band) {
+    const dctx = E.desat.getContext('2d');
+    dctx.globalCompositeOperation = 'source-over';
+    dctx.clearRect(0, 0, W, H);
+    dctx.drawImage(E.person, 0, 0);
+    dctx.globalCompositeOperation = 'saturation';
+    dctx.fillStyle = '#808080';
+    dctx.fillRect(0, 0, W, H);
+    dctx.globalCompositeOperation = 'destination-in';
+    dctx.imageSmoothingEnabled = true; dctx.imageSmoothingQuality = 'high';
+    dctx.drawImage(band, 0, 0, W, H);
+    dctx.globalCompositeOperation = 'source-over';
+    pctx.drawImage(E.desat, 0, 0);
+  }
+
+  pctx.globalCompositeOperation = 'destination-in';
+  pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high';
+  pctx.drawImage(mask, 0, 0, W, H);
+  pctx.globalCompositeOperation = 'source-over';
+
+  const g = dst.getContext('2d');
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = BG_COLORS[P.bg] || BG_COLORS.green;
+  g.fillRect(0, 0, W, H);
+  g.drawImage(E.person, 0, 0);
+  return true;
+}
+
+function trimRange() {
+  const E = S.edit;
+  const fps = E ? E.fps : 30;
+  const n = E ? E.alphas.length : 0;
+  const first = Math.max(0, Math.min(n - 1, Math.round((Number(ED.tIn.value) || 0) * fps)));
+  const outS = Number(ED.tOut.value) || (n / fps);
+  const last = Math.max(first + 1, Math.min(n, Math.round(outS * fps)));
+  return { first, last, fps };
+}
+
+// فريم المصدر للمعاينة: بنفكّه مرة واحدة عند نقطة القص وبنعيد استخدامه
+async function preparePreviewSource(idx) {
+  const E = S.edit;
+  if (!E || !S.file) return false;
+  if (ED_STATE.idx === idx && ED_STATE.src) return true;
+  stat(T('edit.preparing'));
+  const c = ED_STATE.src && ED_STATE.src.width === E.outW ? ED_STATE.src : document.createElement('canvas');
+  c.width = E.outW; c.height = E.outH;
+  const ctx = c.getContext('2d');
+  let got = false;
+  if (hasWebCodecs() && E.isMp4) {
+    let source = null;
+    try {
+      source = await Mp4FrameSource.create(await S.file.arrayBuffer());
+      let frame = null;
+      const want = idx * E.step;
+      for (let i = 0; i <= want; i++) {
+        if (frame) frame.close();
+        frame = await source.next();
+        if (!frame) break;
+      }
+      if (frame) { drawFrame(ctx, frame, E.outW, E.outH, E.rotation); frame.close(); got = true; }
+    } catch (e) {
+      log(T('log.mp4fail', { msg: e.message }));
+    } finally {
+      if (source) source.close();
+    }
+  }
+  if (!got) {
+    await seek(el.src, Math.min(Math.max(0.001, S.duration - 1 / 240), Math.max(0.001, (idx * E.step) / 30)));
+    ctx.drawImage(el.src, 0, 0, E.outW, E.outH);
+  }
+  ED_STATE.src = c; ED_STATE.idx = idx;
+  return true;
+}
+
+async function drawPreview() {
+  const E = S.edit;
+  if (!E || !E.alphas.length) return;
+  const { first, last } = trimRange();
+  const idx = Math.min(E.alphas.length - 1, first + Math.floor((last - first) / 2));
+  if (!(await preparePreviewSource(idx))) return;
+  ED.canvas.width = E.outW; ED.canvas.height = E.outH;
+  composeTo(ED.canvas, ED_STATE.src, idx, editParams());
+  stat(T('stat.ready'));
+}
+
+function schedulePreview() {
+  clearTimeout(ED_STATE.timer);
+  ED_STATE.timer = setTimeout(() => { drawPreview().catch(() => { }); }, 120);
+}
+
+function showEditPanel() {
+  const E = S.edit;
+  if (!E) return;
+  const dur = E.alphas.length / E.fps;
+  ED.tIn.max = dur.toFixed(1); ED.tOut.max = dur.toFixed(1);
+  ED.tIn.value = '0'; ED.tOut.value = dur.toFixed(1);
+  editLabels();
+  ED.panel.classList.remove('hide');
+  schedulePreview();
+}
+
+// التصدير: نفس الماسك المحفوظ + التعديلات، من غير الموديل
+async function applyEdits() {
+  const E = S.edit;
+  if (!E || !E.alphas.length || ED_STATE.busy) return;
+  ED_STATE.busy = true; ED.apply.disabled = true;
+  S.cancelled = false; el.stop.disabled = false;
+  const P = editParams();
+  const { first, last, fps } = trimRange();
+  const total = last - first;
+  const W = E.outW, H = E.outH;
+  const t0 = performance.now();
+  let sink = null;
+  try {
+    stat(T('edit.applying'));
+    sink = await makeSink(W, H, fps, bitrateFor(W, H, fps), 'avc');
+    if (!sink) throw new Error('مفيش مشفّر فيديو متاح في المتصفح.');
+    const dst = document.createElement('canvas'); dst.width = W; dst.height = H;
+    const srcC = document.createElement('canvas'); srcC.width = W; srcC.height = H;
+    const sctx = srcC.getContext('2d');
+
+    let source = null;
+    if (hasWebCodecs() && E.isMp4) {
+      try { source = await Mp4FrameSource.create(await S.file.arrayBuffer()); } catch (e) { source = null; log(T('log.mp4fail', { msg: e.message })); }
+    }
+    let srcPos = -1;
+    let outIdx = 0;
+    for (let i = first; i < last; i++) {
+      if (S.cancelled) { log(T('log.cancelled')); break; }
+      if (source) {
+        let frame = null;
+        const want = i * E.step;
+        while (srcPos < want) {
+          if (frame) frame.close();
+          frame = await source.next();
+          if (!frame) break;
+          srcPos++;
+        }
+        if (!frame) { log(T('log.sourceEnded', { i })); break; }
+        sctx.clearRect(0, 0, W, H);
+        drawFrame(sctx, frame, W, H, E.rotation);
+        frame.close();
+      } else {
+        await seek(el.src, Math.min(Math.max(0.001, S.duration - 1 / 240), Math.max(0.001, (i * E.step) / 30)));
+        sctx.clearRect(0, 0, W, H);
+        sctx.drawImage(el.src, 0, 0, W, H);
+      }
+      if (!composeTo(dst, srcC, i, P)) break;
+      sink.add(dst, outIdx, Math.round(1e6 / fps));
+      outIdx++;
+      setProg(outIdx / total);
+      const el2 = (performance.now() - t0) / 1000;
+      stat(T('stat.progress', { i: outIdx, n: total, fps: (outIdx / el2).toFixed(2), eta: Math.round((total - outIdx) / Math.max(0.1, outIdx / el2)), inf: '0', dec: '0', enc: '0' }));
+      while (sink.enc.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 4));
+      if ((outIdx & 7) === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    if (source) source.close();
+
+    if (!S.cancelled && outIdx > 0) {
+      const blob = await sink.finish();
+      const name = 'cutout_' + P.bg + '_edited.' + sink.ext;
+      S.results = (S.results || []).filter((r) => !/_edited\./.test(r.name));
+      S.results.unshift({ blob, name, labelKey: 'out.edited', vars: { bg: T(BG_KEYS[P.bg]) } });
+      renderDownloads();
+      el.result.src = URL.createObjectURL(blob);
+      el.resultPanel.classList.remove('hide');
+      setProg(1);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      stat(T('edit.done') + ' · ' + secs + T('unit.sec'));
+      log('EDIT ' + JSON.stringify({ frames: outIdx, seconds: +secs, out: W + 'x' + H, bg: P.bg, size: (blob.size / 1048576).toFixed(2) + 'MB', ...P }));
+      window.__lastEdit = { frames: outIdx, seconds: +secs, out: W + 'x' + H, size: +(blob.size / 1048576).toFixed(2), params: P };
+    }
+  } catch (e) {
+    log(T('log.failed', { msg: (e && e.message) || String(e) }));
+    stat(T('stat.failed', { msg: (e && e.message) || String(e) }));
+    console.error(e);
+    window.__lastEditError = String((e && e.message) || e);
+  } finally {
+    ED_STATE.busy = false; ED.apply.disabled = false;
+    el.stop.disabled = true;
+  }
+}
+
+for (const k of ['feather', 'choke', 'spill', 'specks']) {
+  ED[k].addEventListener('input', () => { editLabels(); schedulePreview(); });
+}
+ED.tIn.addEventListener('change', () => { ED_STATE.idx = -1; schedulePreview(); });
+ED.tOut.addEventListener('change', () => { schedulePreview(); });
+ED.bg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-bg]');
+  if (!b) return;
+  ED_STATE.bg = b.dataset.bg;
+  for (const x of ED.bg.querySelectorAll('button')) x.classList.toggle('on', x === b);
+  schedulePreview();
+});
+ED.apply.addEventListener('click', applyEdits);
 
 // ---------- التهيئة ----------
 el.file.addEventListener('change', async (e) => {

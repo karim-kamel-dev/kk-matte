@@ -153,6 +153,25 @@
   .ghost:disabled{opacity:.3}
 
   .hide{display:none}
+
+  /* غرفة التعديل */
+  .hint{margin-top:6px;font-size:12.5px;color:var(--ink-3);line-height:1.5}
+  .editprev{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;display:flex;justify-content:center}
+  .editprev canvas{width:auto;height:100%;max-height:46vh;display:block}
+  .rng{display:block;margin-top:16px}
+  .rng .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+  .rng .row span{font-size:12.5px;color:var(--ink-3)}
+  .rng .row b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:13px;font-weight:500}
+  input[type=range]{width:100%;appearance:none;-webkit-appearance:none;height:22px;background:transparent;display:block}
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(255,255,255,.16);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);margin-top:-8px;border:none}
+  .seg{display:flex;gap:8px}
+  .seg button{flex:1;height:44px;border-radius:12px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:14px}
+  .seg button.on{background:rgba(232,176,75,.12);border-color:var(--accent);color:var(--accent)}
+  .num{width:100%;background:transparent;border:1px solid var(--line-strong);border-radius:12px;padding:12px 14px;color:var(--ink);font:inherit;font-size:15px;font-variant-numeric:tabular-nums;direction:ltr;text-align:start}
+  .num:focus-visible{outline:none;border-color:var(--accent)}
+  .apply{width:100%;height:48px;margin-top:16px;background:transparent;border:1px solid var(--accent);color:var(--accent);font-weight:600;font-size:15px;border-radius:13px}
+  .apply:disabled{opacity:.4;border-color:var(--line-strong);color:var(--ink-3)}
 </style>
 </head>
 <body>
@@ -218,6 +237,46 @@
   <h2 data-i18n="result.title">النتيجة</h2>
   <video id="result" controls playsinline loop style="margin-top:12px"></video>
   <div id="downloads"></div>
+</section>
+
+<section class="card hide" id="editPanel">
+  <h2 data-i18n="edit.title">غرفة التعديل</h2>
+  <p class="hint" data-i18n="edit.hint">التعديل بيشتغل على الماسك المحفوظ — من غير ما يعيد الموديل.</p>
+
+  <div class="editprev"><canvas id="edCanvas"></canvas></div>
+
+  <label class="rng">
+    <span class="row"><span data-i18n="edit.feather">تنعيم الحواف</span><b id="edFeatherV">0</b></span>
+    <input type="range" id="edFeather" min="0" max="12" step="1" value="0">
+  </label>
+  <label class="rng">
+    <span class="row"><span data-i18n="edit.choke">توسيع / تقليص الماسك</span><b id="edChokeV">0</b></span>
+    <input type="range" id="edChoke" min="-12" max="12" step="1" value="0">
+  </label>
+  <label class="rng">
+    <span class="row"><span data-i18n="edit.spill">إزالة الأخضر من الحواف</span><b id="edSpillV">0</b></span>
+    <input type="range" id="edSpill" min="0" max="100" step="5" value="0">
+  </label>
+  <label class="rng">
+    <span class="row"><span data-i18n="edit.specks">تنظيف النقط</span><b id="edSpecksV">0</b></span>
+    <input type="range" id="edSpecks" min="0" max="3" step="1" value="0">
+  </label>
+
+  <div class="field wide" style="margin-top:18px">
+    <span data-i18n="edit.bg">لون الخلفية</span>
+    <div class="seg" id="edBg">
+      <button type="button" data-bg="green" class="on" data-i18n="edit.bg.green">أخضر</button>
+      <button type="button" data-bg="blue" data-i18n="edit.bg.blue">أزرق</button>
+      <button type="button" data-bg="black" data-i18n="edit.bg.black">أسود</button>
+    </div>
+  </div>
+
+  <div class="fields" style="margin-top:16px">
+    <label class="field"><span data-i18n="edit.in">قص من (ث)</span><input class="num" id="edIn" type="number" min="0" step="0.1" value="0"></label>
+    <label class="field"><span data-i18n="edit.out">إلى (ث)</span><input class="num" id="edOut" type="number" min="0" step="0.1" value="0"></label>
+  </div>
+
+  <button class="apply" id="edApply" type="button" data-i18n="edit.apply">طبّق على الفيديو</button>
 </section>
 
 <details class="card logbox">
