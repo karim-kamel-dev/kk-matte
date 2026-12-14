@@ -87,10 +87,14 @@ jobs:
           APK=$(ls android/app/build/outputs/apk/*/*.apk | head -1)
           SIZE=$(stat -c%s "$APK")
           echo "built $APK ($SIZE bytes)"
-          test "$SIZE" -gt 30000000
+          test "$SIZE" -gt 15000000
           OUT="$RUNNER_TEMP/kk-matte-${{ steps.signing.outputs.name }}.apk"
           cp "$APK" "$OUT"
           unzip -l "$OUT" | grep 'assets/www/kk-matte.html'
+          # the asset is deflated inside the APK, so check its real size, not the APK size
+          ASSET_SIZE=$(unzip -l "$OUT" | awk '/assets\/www\/kk-matte.html/ {print $1}')
+          echo "assets/www/kk-matte.html uncompressed: $ASSET_SIZE bytes"
+          test "$ASSET_SIZE" -gt 30000000
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$OUT"
           # the app must not be able to reach the network at all
           if "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump permissions "$OUT" | grep -q 'android.permission.INTERNET'; then
