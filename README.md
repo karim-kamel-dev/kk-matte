@@ -109,7 +109,7 @@ The models are committed, so a clone builds with no downloads:
 |---|---|
 | `cutout_green.mp4` | Chroma key it in any editor. The key colour is `#00b140`. |
 | `cutout_alpha.webm` | Drop it straight into an editor that reads VP9 alpha. |
-| `frames_png.zip` | For editors that want an image sequence. Heavy: about 3.6 MB for 15 frames at 1080×1920, so a minute of footage runs to hundreds of MB. |
+| `frames_png.zip` | For editors that want an image sequence. Heavy: about 3.6 MB for 15 frames at 608×1080 output, so a minute of footage runs to hundreds of MB. |
 | `matte.mp4` | White on black. Check the cut, or use it as a luma matte in an editor. |
 | `still.png` | One frame with alpha, for checking the edges before committing to a long render. |
 | edited MP4 | What the edit room exports: the same clip with your feather, choke, spill, despeckle, background colour and trim applied. |
