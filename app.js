@@ -10,7 +10,7 @@ import { Mp4FrameSource, hasWebCodecs, drawFrame } from './decode.js';
 const $ = (s) => document.querySelector(s);
 const el = {
   file: $('#file'), pickLabel: $('#pickLabel'), meta: $('#meta'),
-  size: $('#size'), speed: $('#speed'), step: $('#step'), pngseq: $('#pngseq'),
+  size: $('#size'), speed: $('#speed'), step: $('#step'), alphaout: $('#alphaout'),
   run: $('#run'), stop: $('#stop'), prog: $('#prog'), stat: $('#stat'), log: $('#log'),
   cutout: $('#cutout'), matte: $('#matte'),
   resultPanel: $('#resultPanel'), result: $('#result'), downloads: $('#downloads'),
@@ -238,6 +238,51 @@ async function makeZip(entries) {
   return new Blob([...parts, ...central, new Uint8Array(eo.buffer)], { type: 'application/zip' });
 }
 const toPngBlob = (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// فيديو بخلفية شفافة: إعادة تشغيل الفريمات المحفوظة على كانفس وتسجيلها بـ MediaRecorder.
+// كروم بيسجّل قناة alpha من الكانفس (AlphaMode=1 في WebM)، وده الطريق الوحيد المتاح في المتصفح
+// لأن VideoEncoder بيرفض alpha ('Alpha encoding is not currently supported').
+async function recordAlphaWebm(frames, w, h, fps, bitrate, onProgress) {
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9'
+    : (MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : null);
+  if (!mime) return { error: 'المتصفح مش بيدعم تسجيل WebM.' };
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const stream = canvas.captureStream(0);
+  const track = stream.getVideoTracks()[0];
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((r) => { rec.onstop = r; });
+  rec.start();
+
+  const t0 = performance.now();
+  const pending = [];
+  let next = 0;
+  const prefetch = async () => {
+    while (pending.length < 3 && next < frames.length) pending.push(createImageBitmap(frames[next++].blob));
+  };
+  for (let i = 0; i < frames.length; i++) {
+    await prefetch();
+    const bmp = await pending.shift();
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    if (track.requestFrame) track.requestFrame();
+    const target = t0 + ((i + 1) * 1000) / fps;
+    const wait = target - performance.now();
+    if (wait > 0) await sleep(wait);
+    if (onProgress && (i % 10 === 0)) onProgress(i + 1, frames.length);
+  }
+  await sleep(Math.max(120, 1000 / fps));
+  rec.stop();
+  await stopped;
+  const drift = ((performance.now() - t0) / 1000) - frames.length / fps;
+  return { blob: new Blob(chunks, { type: 'video/webm' }), mime, drift: +drift.toFixed(2) };
+}
 
 // ---------- الرندر ----------
 async function render() {
@@ -249,7 +294,7 @@ async function render() {
   S.stats = { frames: 0, inferMs: 0, decodeMs: 0, encodeMs: 0 };
   const tStart = performance.now();
   const sinks = [];
-  let stillBlob = null, pngEntries = [], pngBytes = 0, pngStopped = false, source = null;
+  let stillBlob = null, pngEntries = [], pngBytes = 0, pngStopped = false, source = null, alphaWebm = null;
 
   try {
     const step = Math.max(1, Number(el.step.value) || 1);
@@ -307,7 +352,7 @@ async function render() {
     const ratioT = new ort.Tensor('float32', new Float32Array([S.ratio]), [1]);
     const frameDur = Math.round(1e6 / outFps);
     const session = S.session;
-    const wantPng = el.pngseq.checked;
+    const wantAlpha = el.alphaout ? el.alphaout.checked : true;
 
     for (let i = 0; i < total; i++) {
       if (S.cancelled) { log('اتوقف.'); break; }
@@ -344,7 +389,7 @@ async function render() {
       if (matteSink) matteSink.add(buf.matte, i, frameDur);
       if (alphaSink) alphaSink.add(buf.out, i, frameDur);
       if (i === Math.floor(total / 2)) stillBlob = await toPngBlob(buf.out);
-      if (wantPng && !pngStopped) {
+      if (wantAlpha && !pngStopped) {
         if (pngBytes > 400 * 1048576) { pngStopped = true; log('وقفت تسلسل PNG: عدّى 400MB.'); }
         else { const b = await toPngBlob(buf.out); pngEntries.push({ name: `frame_${String(i).padStart(5, '0')}.png`, blob: b }); pngBytes += b.size; }
       }
@@ -377,6 +422,17 @@ async function render() {
         results.push({ blob, name, label });
       }
       if (pngEntries.length) {
+        stat('بسجّل الفيديو الشفاف…');
+        const bitrate = bitrateFor(S.outW, S.outH, S.outFps);
+        const rec = await recordAlphaWebm(pngEntries, S.outW, S.outH, S.outFps, bitrate, (i, n) => {
+          stat(`تسجيل الشفاف ${i}/${n}…`);
+        });
+        if (rec.error) log('الفيديو الشفاف فشل: ' + rec.error);
+        else {
+          alphaWebm = rec;
+          results.push({ blob: rec.blob, name: 'cutout_alpha.webm', label: 'فيديو بخلفية شفافة حقيقية — WebM/VP9 (كروم وبرامج كتير)' });
+          log(`WebM شفاف: ${(rec.blob.size / 1048576).toFixed(1)}MB · ${rec.mime} · انحراف التوقيت ${rec.drift}s`);
+        }
         const zip = await makeZip(pngEntries);
         results.push({ blob: zip, name: 'frames_png.zip', label: `تسلسل PNG بخلفية شفافة — ${pngEntries.length} فريم` });
       }
@@ -389,7 +445,7 @@ async function render() {
         a.innerHTML = `<b>${r.name}</b> — ${(r.blob.size / 1048576).toFixed(1)}MB<br>${r.label}`;
         el.downloads.appendChild(a);
       }
-      const playable = results.find(r => r.name.startsWith('cutout_green')) || results.find(r => r.name.startsWith('cutout_alpha'));
+      const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
       if (playable) el.result.src = URL.createObjectURL(playable.blob);
       el.resultPanel.classList.remove('hide');
 
@@ -400,7 +456,7 @@ async function render() {
         encodeMsPerFrame: +(S.stats.encodeMs / n).toFixed(1),
         modelInput: `${S.modelW}x${S.modelH}`, output: `${S.outW}x${S.outH}`, outFps: +S.outFps.toFixed(2),
         ratio: +S.ratio.toFixed(3), threads: ort.env.wasm.numThreads, decoder: source ? source.codec : 'seek',
-        step, alphaVideo: !!alphaSink, loadMs: +S.loadMs.toFixed(0),
+        step, alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: pngEntries.length, pngMB: +(pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
         outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
       };
       stat(`خلص. ${summary.frames} فريم في ${summary.seconds} ث · ${summary.fps} ف/ث`);
