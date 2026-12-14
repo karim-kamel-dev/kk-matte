@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
 const T = (k, v) => (window.t ? window.t(k, v) : k);
 const el = {
   file: $('#file'), pickLabel: $('#pickLabel'), meta: $('#meta'),
-  size: $('#size'), speed: $('#speed'), step: $('#step'), alphaout: $('#alphaout'),
+  quality: $('#quality'), step: $('#step'), alphaout: $('#alphaout'), runLabel: $('#runLabel'),
   run: $('#run'), stop: $('#stop'), prog: $('#prog'), stat: $('#stat'), log: $('#log'),
   cutout: $('#cutout'), matte: $('#matte'), preview: $('#previewPanel'),
   resultPanel: $('#resultPanel'), result: $('#result'), downloads: $('#downloads'),
@@ -31,6 +31,9 @@ function log(msg) {
   el.log.scrollTop = el.log.scrollHeight;
 }
 const stat = (t) => { el.stat.textContent = t; };
+function updateRunButton() {
+  if (el.runLabel) el.runLabel.textContent = T(S.hasRendered ? 'btn.rerun' : 'btn.run');
+}
 const setProg = (p) => { el.prog.style.width = Math.max(0, Math.min(1, p)) * 100 + '%'; };
 
 // ---------- الموديل ----------
@@ -76,11 +79,20 @@ function seek(video, t) {
   });
 }
 const evenDown = (n) => Math.max(2, Math.round(n / 2) * 2);
-let LR_TARGET = 400; // الضلع الأطول للمقاس الداخلي للموديل (التوصية: 256–512)
+// مستويات الجودة: مقاس الخرج + المقاس الداخلي للموديل
+const PRESETS = {
+  low:    { side: 480,  lr: 256 },
+  med:    { side: 720,  lr: 288 },
+  high:   { side: 1080, lr: 320 },
+  higher: { side: 1440, lr: 400 },
+  max:    { side: 1920, lr: 400 },
+};
+let LR_TARGET = 320;
 
 function computeSizes(srcW, srcH) {
-  const side = Number(el.size.value);
-  LR_TARGET = Number(el.speed.value) || 320;
+  const preset = PRESETS[el.quality.value] || PRESETS.high;
+  const side = preset.side;
+  LR_TARGET = preset.lr;
   const scaleM = Math.min(1, side / Math.max(srcW, srcH));
   S.modelW = evenDown(srcW * scaleM);
   S.modelH = evenDown(srcH * scaleM);
@@ -454,6 +466,8 @@ async function render() {
         step, alphaVideo: !!alphaWebm, alphaDrift: alphaWebm ? alphaWebm.drift : null, pngFrames: pngEntries.length, pngMB: +(pngBytes / 1048576).toFixed(1), loadMs: +S.loadMs.toFixed(0),
         outputs: results.map(r => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`),
       };
+      S.hasRendered = true;
+      updateRunButton();
       S.lastStat = { kind: 'done', vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
       stat(T('stat.done', S.lastStat.vars));
       log('STATS ' + JSON.stringify(summary));
@@ -501,6 +515,7 @@ function renderDownloads() {
 }
 
 window.__onLangChange = function () {
+  updateRunButton();
   renderMeta();
   renderDownloads();
   if (S.file) el.pickLabel.textContent = S.file.name;
@@ -528,6 +543,10 @@ el.file.addEventListener('change', async (e) => {
   S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
   renderMeta();
   S.ready = true;
+  S.hasRendered = false;
+  updateRunButton();
+  el.resultPanel.classList.add('hide');
+  el.downloads.innerHTML = '';
   el.run.disabled = false;
   log(T('log.read', { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
@@ -537,5 +556,6 @@ el.stop.addEventListener('click', () => { S.cancelled = true; el.stop.disabled =
 
 window.__app = { S, el, render, loadModel };
 window.__setLr = (v) => { LR_TARGET = v; };
-window.__setSize = (v) => { el.size.value = String(v); };
+window.__setQuality = (v) => { el.quality.value = String(v); };
+updateRunButton();
 log(T('log.ready'));

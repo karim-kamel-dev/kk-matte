@@ -441,7 +441,7 @@ var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot
 var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
 var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
 
-// vendor/ort/ort.bundle.min.mjs
+// app/vendor/ort/ort.bundle.min.mjs
 var Hd = Object.create;
 var an = Object.defineProperty;
 var qd = Object.getOwnPropertyDescriptor;
@@ -14915,7 +14915,7 @@ var mO = Mo;
 }
 Object.defineProperty(z.versions, "web", { value: Ds, enumerable: true });
 
-// vendor/webm-muxer.mjs
+// app/vendor/webm-muxer.mjs
 var __accessCheck2 = (obj, member, msg) => {
   if (!member.has(obj))
     throw TypeError("Cannot " + msg);
@@ -16367,7 +16367,7 @@ formatTimestamp_fn = function(timestamp) {
   return hours.toString().padStart(2, "0") + ":" + minutes.toString().padStart(2, "0") + ":" + seconds.toString().padStart(2, "0") + "." + milliseconds.toString().padStart(3, "0");
 };
 
-// vendor/mp4-muxer.mjs
+// app/vendor/mp4-muxer.mjs
 var __accessCheck3 = (obj, member, msg) => {
   if (!member.has(obj))
     throw TypeError("Cannot " + msg);
@@ -18273,7 +18273,7 @@ ensureNotFinalized_fn2 = function() {
   }
 };
 
-// vendor/mp4box/rolldown-runtime-CNh9ExCG.mjs
+// app/vendor/mp4box/rolldown-runtime-CNh9ExCG.mjs
 var __defProp = Object.defineProperty;
 var __exportAll = (all, no_symbols) => {
   let target = {};
@@ -18289,7 +18289,7 @@ var __exportAll = (all, no_symbols) => {
   return target;
 };
 
-// vendor/mp4box/styp-BbiO7KT1.mjs
+// app/vendor/mp4box/styp-BbiO7KT1.mjs
 var MAX_SIZE = Math.pow(2, 32);
 var MAX_UINT32 = Math.pow(2, 32) - 1;
 var TFHD_FLAG_DEFAULT_BASE_IS_MOOF = 131072;
@@ -25707,7 +25707,7 @@ var stypBox = (_a145 = class extends Box {
   }
 }, _a145.fourcc = "styp", _a145);
 
-// vendor/mp4box/mp4box.all.mjs
+// app/vendor/mp4box/mp4box.all.mjs
 var descriptor_exports = /* @__PURE__ */ __exportAll({
   Descriptor: () => Descriptor,
   ES_Descriptor: () => ES_Descriptor,
@@ -28738,7 +28738,7 @@ var all_boxes_exports = /* @__PURE__ */ __exportAll({
 var BoxParser = registerBoxes(all_boxes_exports);
 registerDescriptors(descriptor_exports);
 
-// decode.js
+// app/decode.js
 var hasWebCodecs = () => typeof VideoDecoder !== "undefined" && typeof EncodedVideoChunk !== "undefined";
 function descriptionFor(file, trackId) {
   const trak2 = file.getTrackById(trackId);
@@ -28910,7 +28910,7 @@ function drawFrame(ctx, frame, w2, h, rotation) {
   ctx.restore();
 }
 
-// _entry.js
+// app/_entry.js
 var $ = (s) => document.querySelector(s);
 var T = (k2, v) => window.t ? window.t(k2, v) : k2;
 var el2 = {

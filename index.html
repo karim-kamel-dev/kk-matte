@@ -179,19 +179,14 @@
 
 <section class="card">
   <div class="fields">
-    <label class="field">
-      <span data-i18n="lbl.size">مقاس الخرج</span>
-      <select id="size">
-        <option value="720">720</option>
-        <option value="1080" selected>1080</option>
-      </select>
-    </label>
-    <label class="field">
-      <span data-i18n="lbl.speed">السرعة</span>
-      <select id="speed">
-        <option value="256" data-i18n="opt.fast">سريع</option>
-        <option value="320" selected data-i18n="opt.balanced">متوازن</option>
-        <option value="400" data-i18n="opt.precise">أدق</option>
+    <label class="field wide">
+      <span data-i18n="lbl.quality">الجودة</span>
+      <select id="quality">
+        <option value="low" data-i18n="q.low">منخفضة</option>
+        <option value="med" data-i18n="q.med">متوسطة</option>
+        <option value="high" selected data-i18n="q.high">عالية</option>
+        <option value="higher" data-i18n="q.higher">أعلى</option>
+        <option value="max" data-i18n="q.max">أقصى</option>
       </select>
     </label>
     <label class="field wide">
@@ -236,7 +231,7 @@
   <div class="actions">
     <button class="primary" id="run" disabled>
       <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-      <span data-i18n="btn.run">ابدأ الرندر</span>
+      <span id="runLabel">ابدأ الرندر</span>
     </button>
     <button class="ghost" id="stop" disabled data-i18n="btn.stop">وقف</button>
   </div>

@@ -189,19 +189,14 @@
 
 <section class="card">
   <div class="fields">
-    <label class="field">
-      <span data-i18n="lbl.size">مقاس الخرج</span>
-      <select id="size">
-        <option value="720">720</option>
-        <option value="1080" selected>1080</option>
-      </select>
-    </label>
-    <label class="field">
-      <span data-i18n="lbl.speed">السرعة</span>
-      <select id="speed">
-        <option value="256" data-i18n="opt.fast">سريع</option>
-        <option value="320" selected data-i18n="opt.balanced">متوازن</option>
-        <option value="400" data-i18n="opt.precise">أدق</option>
+    <label class="field wide">
+      <span data-i18n="lbl.quality">الجودة</span>
+      <select id="quality">
+        <option value="low" data-i18n="q.low">منخفضة</option>
+        <option value="med" data-i18n="q.med">متوسطة</option>
+        <option value="high" selected data-i18n="q.high">عالية</option>
+        <option value="higher" data-i18n="q.higher">أعلى</option>
+        <option value="max" data-i18n="q.max">أقصى</option>
       </select>
     </label>
     <label class="field wide">
@@ -246,7 +241,7 @@
   <div class="actions">
     <button class="primary" id="run" disabled>
       <svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-      <span data-i18n="btn.run">ابدأ الرندر</span>
+      <span id="runLabel">ابدأ الرندر</span>
     </button>
     <button class="ghost" id="stop" disabled data-i18n="btn.stop">وقف</button>
   </div>
@@ -266,8 +261,12 @@
       'pick.cta': 'اختار فيديو',
       'pick.hint': 'mp4 أو mov من معرض الموبايل',
       'meta.none': 'لسه مفيش فيديو',
-      'lbl.size': 'مقاس الخرج',
-      'lbl.speed': 'السرعة',
+      'lbl.quality': 'الجودة',
+      'q.low': 'منخفضة · 480',
+      'q.med': 'متوسطة · 720',
+      'q.high': 'عالية · 1080',
+      'q.higher': 'أعلى · 1440',
+      'q.max': 'أقصى · 1920',
       'lbl.frames': 'الفريمات',
       'opt.fast': 'سريع',
       'opt.balanced': 'متوازن',
@@ -280,6 +279,7 @@
       'result.title': 'النتيجة',
       'log.title': 'سجل التشغيل',
       'btn.run': 'ابدأ الرندر',
+      'btn.rerun': 'أعد الرندر',
       'btn.stop': 'وقف',
       'stat.ready': 'جاهز',
       'unit.sec': 'ث',
@@ -320,8 +320,12 @@
       'pick.cta': 'Choose a video',
       'pick.hint': 'mp4 or mov from your phone',
       'meta.none': 'No video yet',
-      'lbl.size': 'Output size',
-      'lbl.speed': 'Speed',
+      'lbl.quality': 'Quality',
+      'q.low': 'Low · 480',
+      'q.med': 'Medium · 720',
+      'q.high': 'High · 1080',
+      'q.higher': 'Higher · 1440',
+      'q.max': 'Max · 1920',
       'lbl.frames': 'Frames',
       'opt.fast': 'Fast',
       'opt.balanced': 'Balanced',
@@ -334,6 +338,7 @@
       'result.title': 'Result',
       'log.title': 'Log',
       'btn.run': 'Start render',
+      'btn.rerun': 'Render again',
       'btn.stop': 'Stop',
       'stat.ready': 'Ready',
       'unit.sec': 's',
@@ -441,7 +446,7 @@ var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot
 var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
 var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
 
-// vendor/ort/ort.bundle.min.mjs
+// app/vendor/ort/ort.bundle.min.mjs
 var Hd = Object.create;
 var an = Object.defineProperty;
 var qd = Object.getOwnPropertyDescriptor;
@@ -14915,7 +14920,7 @@ var mO = Mo;
 }
 Object.defineProperty(z.versions, "web", { value: Ds, enumerable: true });
 
-// vendor/webm-muxer.mjs
+// app/vendor/webm-muxer.mjs
 var __accessCheck2 = (obj, member, msg) => {
   if (!member.has(obj))
     throw TypeError("Cannot " + msg);
@@ -16367,7 +16372,7 @@ formatTimestamp_fn = function(timestamp) {
   return hours.toString().padStart(2, "0") + ":" + minutes.toString().padStart(2, "0") + ":" + seconds.toString().padStart(2, "0") + "." + milliseconds.toString().padStart(3, "0");
 };
 
-// vendor/mp4-muxer.mjs
+// app/vendor/mp4-muxer.mjs
 var __accessCheck3 = (obj, member, msg) => {
   if (!member.has(obj))
     throw TypeError("Cannot " + msg);
@@ -18273,7 +18278,7 @@ ensureNotFinalized_fn2 = function() {
   }
 };
 
-// vendor/mp4box/rolldown-runtime-CNh9ExCG.mjs
+// app/vendor/mp4box/rolldown-runtime-CNh9ExCG.mjs
 var __defProp = Object.defineProperty;
 var __exportAll = (all, no_symbols) => {
   let target = {};
@@ -18289,7 +18294,7 @@ var __exportAll = (all, no_symbols) => {
   return target;
 };
 
-// vendor/mp4box/styp-BbiO7KT1.mjs
+// app/vendor/mp4box/styp-BbiO7KT1.mjs
 var MAX_SIZE = Math.pow(2, 32);
 var MAX_UINT32 = Math.pow(2, 32) - 1;
 var TFHD_FLAG_DEFAULT_BASE_IS_MOOF = 131072;
@@ -25707,7 +25712,7 @@ var stypBox = (_a145 = class extends Box {
   }
 }, _a145.fourcc = "styp", _a145);
 
-// vendor/mp4box/mp4box.all.mjs
+// app/vendor/mp4box/mp4box.all.mjs
 var descriptor_exports = /* @__PURE__ */ __exportAll({
   Descriptor: () => Descriptor,
   ES_Descriptor: () => ES_Descriptor,
@@ -28738,7 +28743,7 @@ var all_boxes_exports = /* @__PURE__ */ __exportAll({
 var BoxParser = registerBoxes(all_boxes_exports);
 registerDescriptors(descriptor_exports);
 
-// decode.js
+// app/decode.js
 var hasWebCodecs = () => typeof VideoDecoder !== "undefined" && typeof EncodedVideoChunk !== "undefined";
 function descriptionFor(file, trackId) {
   const trak2 = file.getTrackById(trackId);
@@ -28910,17 +28915,17 @@ function drawFrame(ctx, frame, w2, h, rotation) {
   ctx.restore();
 }
 
-// _entry.js
+// app/_entry.js
 var $ = (s) => document.querySelector(s);
 var T = (k2, v) => window.t ? window.t(k2, v) : k2;
 var el2 = {
   file: $("#file"),
   pickLabel: $("#pickLabel"),
   meta: $("#meta"),
-  size: $("#size"),
-  speed: $("#speed"),
+  quality: $("#quality"),
   step: $("#step"),
   alphaout: $("#alphaout"),
+  runLabel: $("#runLabel"),
   run: $("#run"),
   stop: $("#stop"),
   prog: $("#prog"),
@@ -28962,6 +28967,9 @@ function log(msg) {
 var stat = (t) => {
   el2.stat.textContent = t;
 };
+function updateRunButton() {
+  if (el2.runLabel) el2.runLabel.textContent = T(S.hasRendered ? "btn.rerun" : "btn.run");
+}
 var setProg = (p) => {
   el2.prog.style.width = Math.max(0, Math.min(1, p)) * 100 + "%";
 };
@@ -29012,10 +29020,18 @@ function seek(video, t) {
   });
 }
 var evenDown = (n) => Math.max(2, Math.round(n / 2) * 2);
-var LR_TARGET = 400;
+var PRESETS = {
+  low: { side: 480, lr: 256 },
+  med: { side: 720, lr: 288 },
+  high: { side: 1080, lr: 320 },
+  higher: { side: 1440, lr: 400 },
+  max: { side: 1920, lr: 400 }
+};
+var LR_TARGET = 320;
 function computeSizes(srcW, srcH) {
-  const side = Number(el2.size.value);
-  LR_TARGET = Number(el2.speed.value) || 320;
+  const preset = PRESETS[el2.quality.value] || PRESETS.high;
+  const side = preset.side;
+  LR_TARGET = preset.lr;
   const scaleM = Math.min(1, side / Math.max(srcW, srcH));
   S.modelW = evenDown(srcW * scaleM);
   S.modelH = evenDown(srcH * scaleM);
@@ -29445,6 +29461,8 @@ async function render() {
         loadMs: +S.loadMs.toFixed(0),
         outputs: results.map((r) => `${r.name}:${(r.blob.size / 1048576).toFixed(1)}MB`)
       };
+      S.hasRendered = true;
+      updateRunButton();
       S.lastStat = { kind: "done", vars: { n: summary.frames, s: summary.seconds, fps: summary.fps } };
       stat(T("stat.done", S.lastStat.vars));
       log("STATS " + JSON.stringify(summary));
@@ -29500,6 +29518,7 @@ function renderDownloads() {
   }
 }
 window.__onLangChange = function() {
+  updateRunButton();
   renderMeta();
   renderDownloads();
   if (S.file) el2.pickLabel.textContent = S.file.name;
@@ -29526,6 +29545,10 @@ el2.file.addEventListener("change", async (e) => {
   S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
   renderMeta();
   S.ready = true;
+  S.hasRendered = false;
+  updateRunButton();
+  el2.resultPanel.classList.add("hide");
+  el2.downloads.innerHTML = "";
   el2.run.disabled = false;
   log(T("log.read", { w: S.vw, h: S.vh, dur: S.duration.toFixed(2) }));
 });
@@ -29538,9 +29561,10 @@ window.__app = { S, el: el2, render, loadModel };
 window.__setLr = (v) => {
   LR_TARGET = v;
 };
-window.__setSize = (v) => {
-  el2.size.value = String(v);
+window.__setQuality = (v) => {
+  el2.quality.value = String(v);
 };
+updateRunButton();
 log(T("log.ready"));
 /*!
  * ONNX Runtime Web v1.20.1
