@@ -6,12 +6,14 @@ const ROOT = path.resolve(__dirname, '..');
 const out = path.join(ROOT, 'dist', 'kk-matte.html');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 
-let html = fs.readFileSync(path.join(ROOT, 'app/index.html'), 'utf8');
-const bundle = fs.readFileSync(path.join(ROOT, 'app/_bundle.mjs'), 'utf8');
-const i18n = fs.readFileSync(path.join(ROOT, 'app/i18n.js'), 'utf8');
-const fonts = fs.readFileSync(path.join(ROOT, 'app/fonts.css'), 'utf8');
-const wasmB64 = fs.readFileSync(path.join(ROOT, 'app/vendor/ort/ort-wasm-simd-threaded.wasm')).toString('base64');
-const modelB64 = fs.readFileSync(path.join(ROOT, 'app/models/rvm_mobilenetv3_fp32.onnx')).toString('base64');
+// المصدر ممكن يكون في app/ (المجلد المحلي) أو في جذر المستودع (الشكل المنشور)
+const SRC = fs.existsSync(path.join(ROOT, 'app/app.js')) ? path.join(ROOT, 'app') : ROOT;
+let html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+const bundle = fs.readFileSync(path.join(SRC, '_bundle.mjs'), 'utf8');
+const i18n = fs.readFileSync(path.join(SRC, 'i18n.js'), 'utf8');
+const fonts = fs.readFileSync(path.join(SRC, 'fonts.css'), 'utf8');
+const wasmB64 = fs.readFileSync(path.join(SRC, 'vendor/ort/ort-wasm-simd-threaded.wasm')).toString('base64');
+const modelB64 = fs.readFileSync(path.join(SRC, 'models/rvm_mobilenetv3_fp32.onnx')).toString('base64');
 
 const linkTag = '<link rel="stylesheet" href="./fonts.css">';
 const i18nTag = '<script src="./i18n.js"></script>';
