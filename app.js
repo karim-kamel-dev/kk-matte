@@ -12,7 +12,7 @@ const el = {
   file: $('#file'), pickLabel: $('#pickLabel'), meta: $('#meta'),
   size: $('#size'), speed: $('#speed'), step: $('#step'), alphaout: $('#alphaout'),
   run: $('#run'), stop: $('#stop'), prog: $('#prog'), stat: $('#stat'), log: $('#log'),
-  cutout: $('#cutout'), matte: $('#matte'),
+  cutout: $('#cutout'), matte: $('#matte'), preview: $('#previewPanel'),
   resultPanel: $('#resultPanel'), result: $('#result'), downloads: $('#downloads'),
   src: $('#src'),
 };
@@ -342,6 +342,7 @@ async function render() {
     log(`الخرج: ${sinks.map(s => s.ext).join(' + ')}`);
 
     initCanvases();
+    if (el.preview) el.preview.classList.remove('hide');
     el.cutout.width = S.outW; el.cutout.height = S.outH;
     el.matte.width = S.outW; el.matte.height = S.outH;
     const cutView = el.cutout.getContext('2d'), matteView = el.matte.getContext('2d');
@@ -442,7 +443,9 @@ async function render() {
         const url = URL.createObjectURL(r.blob);
         const a = document.createElement('a');
         a.className = 'dl'; a.href = url; a.download = r.name;
-        a.innerHTML = `<b>${r.name}</b> — ${(r.blob.size / 1048576).toFixed(1)}MB<br>${r.label}`;
+        const mb = (r.blob.size / 1048576).toFixed(1);
+        a.innerHTML = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>'
+          + `<span class="txt"><span class="dl-label">${r.label}</span><span class="dl-meta">${r.name} · ${mb}MB</span></span>`;
         el.downloads.appendChild(a);
       }
       const playable = results.find(r => r.name.startsWith('cutout_alpha')) || results.find(r => r.name.startsWith('cutout_green'));
@@ -492,7 +495,7 @@ el.file.addEventListener('change', async (e) => {
   });
   S.duration = el.src.duration || 0;
   S.vw = el.src.videoWidth; S.vh = el.src.videoHeight;
-  el.meta.textContent = `${S.vw}×${S.vh} · ${S.duration.toFixed(1)} ث · ${(f.size / 1048576).toFixed(1)}MB`;
+  el.meta.innerHTML = `<span>${S.vw}×${S.vh}</span><i>·</i><span>${S.duration.toFixed(1)} ث</span><i>·</i><span>${(f.size / 1048576).toFixed(1)}MB</span>`;
   S.ready = true;
   el.run.disabled = false;
   log(`اتقرأ: ${S.vw}×${S.vh} · ${S.duration.toFixed(2)} ث`);
