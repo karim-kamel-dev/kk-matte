@@ -57,11 +57,14 @@
   .lang:active{background:rgba(255,255,255,.05)}
 
   .stagewrap{flex:0 0 auto;padding:0 16px;position:relative}
+  .stagewrap{--ar:0.5625;--stageH:240px}
   .stageview{
-    height:min(27vh,240px);min-height:132px;border:1px solid var(--line);border-radius:14px;
+    width:min(100%,calc(var(--stageH) * var(--ar)));
+    aspect-ratio:var(--ar);height:auto;
+    margin:0 auto;border:1px solid var(--line);border-radius:14px;
     overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;
   }
-  .stageview canvas,.stageview video{height:100%;width:auto;max-width:100%;display:block;object-fit:contain}
+  .stageview canvas,.stageview video{height:100%;width:100%;display:block;object-fit:contain}
   .stagefoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px 0;min-height:32px}
   .stagefoot .meta{margin:0;justify-content:flex-start;font-size:12.5px}
   .change{height:30px;padding:0 13px;border-radius:99px;background:transparent;border:1px solid var(--line-strong);color:var(--ink-2);font-size:12.5px;flex:0 0 auto}
@@ -30190,6 +30193,14 @@ el2.file.addEventListener("change", async (e) => {
   S.vw = el2.src.videoWidth;
   S.vh = el2.src.videoHeight;
   S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
+  if (S.vw && S.vh) {
+    const ar = S.vw / S.vh;
+    const wrap = document.querySelector(".stagewrap");
+    if (wrap) {
+      wrap.style.setProperty("--ar", ar.toFixed(4));
+      wrap.style.setProperty("--stageH", ar < 0.9 ? "200px" : "240px");
+    }
+  }
   renderMeta();
   S.ready = true;
   S.hasRendered = false;

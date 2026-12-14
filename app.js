@@ -963,6 +963,15 @@ el.file.addEventListener('change', async (e) => {
   S.duration = el.src.duration || 0;
   S.vw = el.src.videoWidth; S.vh = el.src.videoHeight;
   S.metaData = { w: S.vw, h: S.vh, dur: S.duration.toFixed(1), mb: (f.size / 1048576).toFixed(1) };
+  // مقاس الاستيدج على نسبة الفيديو نفسه، بحد أقصى للارتفاع
+  if (S.vw && S.vh) {
+    const ar = S.vw / S.vh;
+    const wrap = document.querySelector('.stagewrap');
+    if (wrap) {
+      wrap.style.setProperty('--ar', ar.toFixed(4));
+      wrap.style.setProperty('--stageH', ar < 0.9 ? '200px' : '240px');
+    }
+  }
   renderMeta();
   S.ready = true;
   S.hasRendered = false;
