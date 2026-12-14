@@ -2,7 +2,7 @@
 (function () {
   var DICT = {
     ar: {
-      'app.title': 'قص الخلفية',
+      'app.title': 'skreen',
       'app.sub': 'أوفلاين · الفيديو بيتعالج على جهازك',
       'pick.cta': 'اختار فيديو',
       'pick.hint': 'mp4 أو mov من معرض الموبايل',
@@ -79,7 +79,7 @@
       'lang.button': 'EN',
     },
     en: {
-      'app.title': 'Background remover',
+      'app.title': 'skreen',
       'app.sub': 'Offline · your video stays on your device',
       'pick.cta': 'Choose a video',
       'pick.hint': 'mp4 or mov from your phone',
